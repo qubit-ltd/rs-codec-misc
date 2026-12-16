@@ -77,6 +77,9 @@ whitespace enabled and separator ` : `, `1f\t : 8b` decodes to
 Required separators remain required. Non-whitespace separators are matched
 exactly; a whitespace-only separator still requires whitespace between bytes,
 and ignored ASCII whitespace may consume additional adjacent whitespace.
+With ignored ASCII whitespace enabled, a trailing single-space separator may
+end the input: `"1f "` decodes to `[0x1f]`. In strict mode the same input
+returns `InvalidInput`; a colon separator still rejects `"1f:"`.
 
 ### 🔐 **Base64 Bytes**
 
@@ -118,12 +121,14 @@ and ignored ASCII whitespace may consume additional adjacent whitespace.
   before allocating.
 - **Error coordinates**: `error.domain_error_ref().and_then(|error|
   error.input_index())` reports a position in the input slice passed to the
-  current call, not a cumulative stream offset. `MiscCodecError::InvalidBase64`
-  and its `base64::DecodeError` source preserve the engine sub-slice position,
-  which can vary with batching, EOF handling, and output capacity. Errors
-  without an exact engine position use the failing segment's start in the outer
-  error. A driver that needs whole-stream positions must track discarded input
-  itself.
+  current call, not a cumulative stream offset. Errors returned by the Base64
+  engine preserve the engine sub-slice position in `MiscCodecError::InvalidBase64`
+  and its `base64::DecodeError` source; that position can vary with batching,
+  EOF handling, and output capacity. The stream adapter constructs
+  `InvalidByte` when it finds bytes after committed padding, so that error's
+  inner index is relative to the adapter's error segment. Errors without an
+  exact engine position use the failing segment's start in the outer error. A
+  driver that needs whole-stream positions must track discarded input itself.
 
 For example, decoding `__TWFu@AAA` from index 2 reports outer position 6 in
 both a small-output call and an EOF call. The inner error/source position is 0
@@ -131,13 +136,12 @@ for the small-output path and 4 for the EOF path; neither is a whole-stream
 offset.
 
 After a padded quantum `TQ==` has been committed, if a stream adapter next
-reads `__A` at input index 2, the invalid-byte error reports outer position 2
-and inner `MiscCodecError`/`base64::DecodeError` position 0. The public error
-classification remains `Base64ErrorKind::InvalidByte`; the inner position is
-relative to the error source's segment, while the outer position is relative to
-the current input slice. This post-padding error is adapter-generated and is
-distinct from positions returned by the Base64 engine for an invalid byte
-inside an engine-decoded sub-slice.
+reads `A` at input index 2, it constructs an `InvalidByte` error even though
+`A` belongs to the configured alphabet. The outer position is 2 and the inner
+`MiscCodecError`/`base64::DecodeError` position is 0. The inner position is
+relative to the adapter's error segment, while the outer position is relative
+to the current input slice. This differs from an error returned by the Base64
+engine, whose inner position is relative to the engine-decoded sub-slice.
 
 The encoder reports capacity from the advanced output position. This example
 retains the first output and retries only the unconsumed input:
@@ -750,7 +754,7 @@ Bundled decoders return `MiscCodecResult<T>`, an alias for
 | `InvalidLength` | Input length does not satisfy a codec requirement; an unformatted hex value with an odd number of nibbles is invalid length |
 | `InvalidEscape` | Input contained a malformed or unsupported escape sequence |
 | `InvalidCharacter` | Input contained a character that cannot appear in that context |
-| `InvalidInput` | Input was rejected by a codec-specific validator; for hex this includes missing or trailing configured separators and incomplete formatted-byte input |
+| `InvalidInput` | Input was rejected by a codec-specific validator; for hex this includes missing or trailing configured separators and incomplete formatted-byte input. With a single-space separator, `"1f "` decodes to `[0x1f]` when ASCII whitespace is ignored, but returns `InvalidInput` in strict mode; `"1f:"` still fails with a colon separator |
 | `InvalidBase64` | Base64 decoding failed; includes a structured category and preserves the underlying `base64::DecodeError` |
 | `InvalidUtf8` | Decoded bytes were not valid UTF-8 |
 
