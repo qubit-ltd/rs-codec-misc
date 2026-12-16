@@ -497,19 +497,20 @@ fn test_single_space_separator_reuses_reserved_output_without_allocating() {
 
 #[test]
 fn test_whitespace_separator_reuses_prefix_table_during_one_decode() {
+    let marker = format!("\t{}", " ".repeat(1024));
     let codec = HexCodec::new()
-        .with_separator("\t     ")
+        .with_separator(&marker)
         .with_ignored_ascii_whitespace(true);
-    let input = "1f   \t     8b   \t     00   \t     ff";
+    let input = format!("1f   {marker} 8b   {marker} 00   {marker} ff");
     let mut output = Vec::with_capacity(4);
 
-    let (result, allocations) = measured_allocations(|| codec.decode_into(input, &mut output));
+    let (result, allocations) = measured_allocations(|| codec.decode_into(&input, &mut output));
 
     assert!(result.is_ok());
     assert_eq!(vec![0x1f, 0x8b, 0x00, 0xff], output);
     assert_eq!(
-        allocations, 3,
-        "cache, table, and marker key should be allocated once per decode"
+        allocations, 2,
+        "cache and prefix table should be allocated once per decode"
     );
 }
 
