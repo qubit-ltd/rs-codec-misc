@@ -280,11 +280,13 @@ impl HexCodec {
     /// missing, when the normalized digit count is odd, or when a non-hex
     /// digit is found. Returns [`MiscCodecError::InvalidInput`] for missing or
     /// trailing separators and incomplete formatted bytes; an unformatted odd
-    /// nibble returns [`MiscCodecError::InvalidLength`]. In ignore-whitespace
-    /// mode, a single-space separator accepts `"1f "` and decodes it as
-    /// `[0x1f]`; strict mode returns [`MiscCodecError::InvalidInput`] for that
-    /// input. A colon separator still rejects `"1f:"` in ignore-whitespace
-    /// mode.
+    /// nibble returns [`MiscCodecError::InvalidLength`]. When ASCII whitespace
+    /// is ignored, an all-ASCII-whitespace separator may end the input if only
+    /// ignorable whitespace remains after the last complete byte: with a
+    /// single-space separator, both `"1f "` and `"1f \t"` decode as `[0x1f]`.
+    /// In strict mode, those inputs return [`MiscCodecError::InvalidInput`]
+    /// because the trailing separator has no following byte. A colon separator
+    /// rejects `"1f:"` with or without ignored ASCII whitespace.
     #[inline]
     pub fn decode(&self, text: &str) -> MiscCodecResult<Vec<u8>> {
         let mut output = Vec::new();
