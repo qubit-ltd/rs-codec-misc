@@ -23,6 +23,9 @@ use ::base64::DecodeError;
 #[must_use]
 pub enum Base64ErrorKind {
     /// A byte outside the configured alphabet was encountered.
+    ///
+    /// This classification remains `InvalidByte` when the stream adapter
+    /// rejects data after committed terminal padding.
     InvalidByte,
     /// The number of Base64 symbols is invalid.
     InvalidLength,

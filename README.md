@@ -99,9 +99,12 @@ and ignored ASCII whitespace may consume additional adjacent whitespace.
   must be reset before its first streaming call.
 - **Streaming contract**: the encoder retains up to two input bytes internally
   and emits a partial final group from `finish`. The decoder leaves an
-  incomplete non-EOF suffix unconsumed; the caller must retain it and present
-  it again with more input, or pass it to `transcode_eof` once EOF is known.
-  `Complete` only describes the visible input for that call, not source EOF.
+  incomplete non-EOF suffix unconsumed; `NeedInput` therefore requires the
+  caller to retain and resubmit that tail with later input. Once the source
+  confirms EOF, pass the tail to `transcode_eof`, retry any `NeedOutput` until
+  the visible input is completely consumed, and then call `finish` to close the
+  active stream. `Complete` only describes the visible input for that call, not
+  source EOF.
 - **Capacity and recovery**: `NeedOutput.required` is the minimum total capacity
   needed from the advanced output position (`output_index + progress.written()`)
   for the next step, not the whole-call output length or an additional byte
@@ -126,6 +129,15 @@ For example, decoding `__TWFu@AAA` from index 2 reports outer position 6 in
 both a small-output call and an EOF call. The inner error/source position is 0
 for the small-output path and 4 for the EOF path; neither is a whole-stream
 offset.
+
+After a padded quantum `TQ==` has been committed, if a stream adapter next
+reads `__A` at input index 2, the invalid-byte error reports outer position 2
+and inner `MiscCodecError`/`base64::DecodeError` position 0. The public error
+classification remains `Base64ErrorKind::InvalidByte`; the inner position is
+relative to the error source's segment, while the outer position is relative to
+the current input slice. This post-padding error is adapter-generated and is
+distinct from positions returned by the Base64 engine for an invalid byte
+inside an engine-decoded sub-slice.
 
 The encoder reports capacity from the advanced output position. This example
 retains the first output and retries only the unconsumed input:
@@ -204,7 +216,7 @@ chunk boundaries. This caveat does not apply to valid input or strict decoding.
 
 - **`ValueEncoder<Input>`**: encodes borrowed input into an associated output type.
 - **`ValueDecoder<Input>`**: decodes borrowed input into an associated output type.
-- **[`Codec`](https://docs.rs/qubit-codec/0.17/qubit_codec/trait.Codec.html) with associated `Value` and `Unit`**: a low-level trait with unsafe encoding and decoding entry points
+- **[`Codec`](https://docs.rs/qubit-codec/0.18/qubit_codec/trait.Codec.html) with associated `Value` and `Unit`**: a low-level trait with unsafe encoding and decoding entry points
   for one value or codec quantum over caller-provided unit buffers. Callers
   must uphold the documented index and capacity preconditions; implementations
   use `impl Codec`, not `unsafe impl Codec`.
@@ -231,7 +243,7 @@ For traits, adapters, or streaming APIs imported from `qubit_codec`, also add
 
 ```toml
 [dependencies]
-qubit-codec = "0.17"
+qubit-codec = "0.18"
 qubit-codec-misc = "0.8"
 ```
 
@@ -334,10 +346,12 @@ let n = encoder.transcode_complete_into(b"M", &mut text).expect("sufficient boun
 assert_eq!(&text[..n], b"TQ==");
 ```
 
-For streaming, call `reset` before the first chunk. The decoder does not store
-an incomplete text suffix, so keep unconsumed input and append new source bytes
-before retrying. Confirm EOF with the source before calling `transcode_eof`;
-after a successful final call, call `finish`.
+For streaming, call `reset` before the first chunk. `NeedInput` means the
+decoder left an incomplete suffix unconsumed, so keep that tail and append new
+source bytes before retrying. `Complete` does not establish EOF. After the
+source confirms EOF, call `transcode_eof` with the pending tail; if it returns
+`NeedOutput`, grow or replace the output buffer and retry the unconsumed input
+until the call completes. Then call `finish` to close the active stream.
 
 ```rust
 use qubit_codec::{TranscodeStatus, Transcoder};
@@ -350,7 +364,9 @@ let p = decoder.transcode(b"TQ", 0, &mut raw, 0).expect("open stream");
 assert_eq!(p.read(), 0);
 assert!(matches!(p.status(), TranscodeStatus::NeedInput { .. }));
 // Keep the unconsumed TQ and append the final == from the source.
-let p = decoder.transcode_eof(b"TQ==", 0, &mut raw, 0).expect("final input");
+let p = decoder.transcode_eof(b"TQ==", 0, &mut raw, 0).expect("confirmed EOF");
+assert_eq!(p.read(), 4);
+assert!(matches!(p.status(), TranscodeStatus::Complete));
 assert_eq!(&raw[..p.written()], b"M");
 decoder.finish(&mut [], 0).expect("close stream");
 ```
@@ -510,7 +526,7 @@ Add both direct dependencies:
 
 ```toml
 [dependencies]
-qubit-codec = "0.17"
+qubit-codec = "0.18"
 qubit-codec-misc = "0.8"
 ```
 

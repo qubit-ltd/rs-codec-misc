@@ -75,9 +75,10 @@ Qubit Misc Codec 提供小而明确的编解码器，用于 Qubit Rust crate 和
   `Base64Codec::encoder()` / `decoder()` 复制其字母表和 padding 配置。每个实例的状态相互独立，
   第一次流式调用前必须先 reset。
 - **流式契约**：encoder 在内部最多保留两个输入字节，并在 `finish` 时输出末尾部分组。
-  decoder 遇到尚未确认 EOF 的不完整文本尾部时会保留其未消费状态；调用方须保留该输入，
-  与新输入合并后重试，或在确认 EOF 后传给 `transcode_eof`。`Complete` 只描述本次调用可见的输入，
-  不表示源已到 EOF。
+  decoder 返回 `NeedInput` 时会让不完整文本尾部保持未消费；调用方须保留该尾部，
+  与新输入合并后重试。数据源确认 EOF 后，将尾部传给 `transcode_eof`；如遇 `NeedOutput`，
+  扩大或替换输出缓冲区并重试未消费输入，直到可见输入处理完成，再调用 `finish` 关闭活动流。
+  `Complete` 只描述本次调用可见的输入，不表示源已到 EOF。
 - **容量与错误恢复**：`NeedOutput.required` 表示从推进后的输出位置
   （`output_index + progress.written()`）起算，完成下一步所需的最小总容量；它不是整次调用的输出总量，
   也不是额外需要追加的字节数。保留原缓冲区时，长度至少为该位置加 `required`；换用从索引 0 开始的空缓冲区时，
@@ -91,6 +92,10 @@ Qubit Misc Codec 提供小而明确的编解码器，用于 Qubit Rust crate 和
 
 例如，从索引 2 解码 `__TWFu@AAA`，小输出调用和 EOF 调用的外层错误位置都是 6；内层错误/source 位置分别为 0 和 4，
 二者都不是全流位置。
+
+提交带 padding 的 quantum `TQ==` 后，如果 stream adapter 下一步从输入索引 2 读取 `__A`，非法字节错误的外层位置为 2，
+内层 `MiscCodecError`/`base64::DecodeError` 位置为 0。公开分类仍为 `Base64ErrorKind::InvalidByte`；内层位置相对错误源的片段，
+外层位置相对本次调用的输入切片。这个 padding 后错误由 adapter 产生，与 Base64 engine 在其解码子片段内发现非法字节时返回的位置不同。
 
 使用流式解码 hook 跳过或替换畸形 percent、form URL 或 C 字符串输入时，codec
 报告当前输入 chunk 中可见的非法跨度，因此畸形输入的恢复结果可能受 chunk
@@ -158,7 +163,7 @@ assert_eq!(&larger, b"TWFuTWFu");
 
 - **`ValueEncoder<Input>`**：将借用输入编码为关联输出类型。
 - **`ValueDecoder<Input>`**：将借用输入解码为关联输出类型。
-- **[`Codec`](https://docs.rs/qubit-codec/0.17/qubit_codec/trait.Codec.html)（关联类型 `Value` 与 `Unit`）**：低层 trait，包含 unsafe 编解码入口，用于在调用方提供的 unit 缓冲区上处理一个值或一个 codec quantum。调用方必须满足文档规定的索引和容量前置条件；实现使用 `impl Codec`，而非 `unsafe impl Codec`。
+- **[`Codec`](https://docs.rs/qubit-codec/0.18/qubit_codec/trait.Codec.html)（关联类型 `Value` 与 `Unit`）**：低层 trait，包含 unsafe 编解码入口，用于在调用方提供的 unit 缓冲区上处理一个值或一个 codec quantum。调用方必须满足文档规定的索引和容量前置条件；实现使用 `impl Codec`，而非 `unsafe impl Codec`。
 - **`CodecValueEncoder<C>` / `CodecTranscodeEncoder<C>` /
   `CodecTranscodeDecoder<C>`**：由 `qubit-codec` 提供的默认 value 和
   buffered adapter。
@@ -181,7 +186,7 @@ qubit-codec-misc = "0.8"
 
 ```toml
 [dependencies]
-qubit-codec = "0.17"
+qubit-codec = "0.18"
 qubit-codec-misc = "0.8"
 ```
 
@@ -283,9 +288,10 @@ let n = encoder.transcode_complete_into(b"M", &mut text).expect("sufficient boun
 assert_eq!(&text[..n], b"TQ==");
 ```
 
-流式处理时，在第一个 chunk 前调用 `reset`。decoder 不会保存不完整的文本尾部，
-所以调用方应保留未消费输入，并在新源数据到达后将其合并再试。只有数据源确认 EOF 后，
-才调用 `transcode_eof`；成功处理最终输入后再调用 `finish`。
+流式处理时，在第一个 chunk 前调用 `reset`。decoder 返回 `NeedInput` 时，不完整文本尾部仍未消费，
+所以调用方应保留该尾部，并在新源数据到达后将其合并再试。`Complete` 不表示源已到 EOF。
+只有数据源确认 EOF 后，才用待处理尾部调用 `transcode_eof`；遇到 `NeedOutput` 时扩容或替换输出缓冲区，
+并用未消费输入重试，直到完成，再调用 `finish` 关闭活动流。
 
 ```rust
 use qubit_codec::{TranscodeStatus, Transcoder};
@@ -298,7 +304,9 @@ let p = decoder.transcode(b"TQ", 0, &mut raw, 0).expect("open stream");
 assert_eq!(p.read(), 0);
 assert!(matches!(p.status(), TranscodeStatus::NeedInput { .. }));
 // 保留未消费的 TQ，并拼接源数据中的末尾 ==。
-let p = decoder.transcode_eof(b"TQ==", 0, &mut raw, 0).expect("final input");
+let p = decoder.transcode_eof(b"TQ==", 0, &mut raw, 0).expect("confirmed EOF");
+assert_eq!(p.read(), 4);
+assert!(matches!(p.status(), TranscodeStatus::Complete));
 assert_eq!(&raw[..p.written()], b"M");
 decoder.finish(&mut [], 0).expect("close stream");
 ```
@@ -455,7 +463,7 @@ fn main() {
 
 ```toml
 [dependencies]
-qubit-codec = "0.17"
+qubit-codec = "0.18"
 qubit-codec-misc = "0.8"
 ```
 
