@@ -523,12 +523,7 @@ impl HexCodec {
     /// precedence over whitespace skipping.
     #[must_use]
     #[inline]
-    fn next_byte_start(
-        &self,
-        text: &str,
-        index: usize,
-        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
-    ) -> usize {
+    fn next_byte_start(&self, text: &str, index: usize, whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>) -> usize {
         let prefix = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty());
         if let Some(prefix) = prefix
             && let Some(found) = self.find_structural_token(text, index, prefix, true, whitespace_prefixes)
@@ -791,7 +786,9 @@ fn find_whitespace_token(
     token: &[u8],
     prefix_tables: &mut Vec<(Vec<u8>, Vec<usize>)>,
 ) -> Option<usize> {
-    let table_index = prefix_tables.iter().position(|(cached_token, _)| *cached_token == token);
+    let table_index = prefix_tables
+        .iter()
+        .position(|(cached_token, _)| *cached_token == token);
     let table_index = table_index.unwrap_or_else(|| {
         let mut prefix = vec![0; token.len()];
         let mut matched = 0;
