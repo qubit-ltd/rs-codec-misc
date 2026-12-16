@@ -29,7 +29,8 @@ fn note_allocation() {
     }
 }
 
-// SAFETY: Every allocation operation is forwarded to System with unchanged arguments.
+// SAFETY: Every allocation operation is forwarded to System with unchanged
+// arguments.
 unsafe impl GlobalAlloc for ThreadCountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         note_allocation();
@@ -45,12 +46,14 @@ unsafe impl GlobalAlloc for ThreadCountingAllocator {
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         note_allocation();
-        // SAFETY: The caller-provided allocation arguments are forwarded unchanged.
+        // SAFETY: The caller-provided allocation arguments are forwarded
+        // unchanged.
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: The caller-provided allocation arguments are forwarded unchanged.
+        // SAFETY: The caller-provided allocation arguments are forwarded
+        // unchanged.
         unsafe { System.dealloc(ptr, layout) }
     }
 }
@@ -482,9 +485,7 @@ fn test_whitespace_separator_accepts_surrounding_ignored_whitespace() {
 
 #[test]
 fn test_single_space_separator_reuses_reserved_output_without_allocating() {
-    let codec = HexCodec::new()
-        .with_separator(" ")
-        .with_ignored_ascii_whitespace(true);
+    let codec = HexCodec::new().with_separator(" ").with_ignored_ascii_whitespace(true);
     let mut output = Vec::with_capacity(32);
 
     let (result, allocations) = measured_allocations(|| codec.decode_into("1f 8b 00 ff", &mut output));
@@ -496,24 +497,26 @@ fn test_single_space_separator_reuses_reserved_output_without_allocating() {
 
 #[test]
 fn test_whitespace_separator_reuses_prefix_table_during_one_decode() {
+    let marker = format!("\t{}", " ".repeat(1024));
     let codec = HexCodec::new()
-        .with_separator("\t     ")
+        .with_separator(&marker)
         .with_ignored_ascii_whitespace(true);
-    let input = "1f   \t     8b   \t     00   \t     ff";
+    let input = format!("1f   {marker} 8b   {marker} 00   {marker} ff");
     let mut output = Vec::with_capacity(4);
 
-    let (result, allocations) = measured_allocations(|| codec.decode_into(input, &mut output));
+    let (result, allocations) = measured_allocations(|| codec.decode_into(&input, &mut output));
 
     assert!(result.is_ok());
     assert_eq!(vec![0x1f, 0x8b, 0x00, 0xff], output);
-    assert_eq!(allocations, 3, "cache, table, and marker key should be allocated once per decode");
+    assert_eq!(
+        allocations, 2,
+        "cache and prefix table should be allocated once per decode"
+    );
 }
 
 #[test]
 fn test_ignored_whitespace_separator_accepts_trailing_space_but_strict_mode_rejects_it() {
-    let ignored = HexCodec::new()
-        .with_separator(" ")
-        .with_ignored_ascii_whitespace(true);
+    let ignored = HexCodec::new().with_separator(" ").with_ignored_ascii_whitespace(true);
     assert_eq!(vec![0x1f], ignored.decode("1f ").unwrap());
 
     let strict = HexCodec::new().with_separator(" ");
@@ -522,7 +525,10 @@ fn test_ignored_whitespace_separator_accepts_trailing_space_but_strict_mode_reje
         Err(MiscCodecError::InvalidInput { codec: "hex", .. })
     ));
     assert!(matches!(
-        HexCodec::new().with_separator(":").with_ignored_ascii_whitespace(true).decode("1f:"),
+        HexCodec::new()
+            .with_separator(":")
+            .with_ignored_ascii_whitespace(true)
+            .decode("1f:"),
         Err(MiscCodecError::InvalidInput { codec: "hex", .. })
     ));
 }

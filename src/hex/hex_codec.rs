@@ -388,7 +388,7 @@ impl HexCodec {
     fn consume_prefix(
         &self,
         text: &str,
-        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+        whitespace_prefixes: &mut Vec<(*const u8, usize, Vec<usize>)>,
     ) -> MiscCodecResult<usize> {
         let Some(prefix) = self.config.prefix.as_deref().filter(|prefix| !prefix.is_empty()) else {
             return Ok(0);
@@ -422,7 +422,7 @@ impl HexCodec {
         mut index: usize,
         separator: &str,
         output: &mut Vec<u8>,
-        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+        whitespace_prefixes: &mut Vec<(*const u8, usize, Vec<usize>)>,
     ) -> MiscCodecResult<()> {
         index = self.next_byte_start(text, index, whitespace_prefixes);
         if index >= text.len() {
@@ -470,7 +470,7 @@ impl HexCodec {
         &self,
         text: &str,
         index: usize,
-        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+        whitespace_prefixes: &mut Vec<(*const u8, usize, Vec<usize>)>,
     ) -> MiscCodecResult<usize> {
         let Some(prefix) = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty()) else {
             return Ok(index);
@@ -499,7 +499,7 @@ impl HexCodec {
         text: &str,
         index: usize,
         separator: &str,
-        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+        whitespace_prefixes: &mut Vec<(*const u8, usize, Vec<usize>)>,
     ) -> usize {
         if separator.chars().all(|ch| ch.is_ascii_whitespace()) {
             let whitespace_end = self.skip_ascii_whitespace(text, index);
@@ -527,7 +527,7 @@ impl HexCodec {
         &self,
         text: &str,
         index: usize,
-        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+        whitespace_prefixes: &mut Vec<(*const u8, usize, Vec<usize>)>,
     ) -> usize {
         let prefix = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty());
         if let Some(prefix) = prefix
@@ -559,7 +559,7 @@ impl HexCodec {
         index: usize,
         token: &str,
         prefix: bool,
-        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+        whitespace_prefixes: &mut Vec<(*const u8, usize, Vec<usize>)>,
     ) -> Option<usize> {
         if self.token_matches(&text[index..], token, prefix) {
             return Some(index);
@@ -664,7 +664,7 @@ impl HexCodec {
         prefix: &str,
         mut index: usize,
         output: &mut Vec<u8>,
-        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+        whitespace_prefixes: &mut Vec<(*const u8, usize, Vec<usize>)>,
     ) -> MiscCodecResult<()> {
         let mut digit_count = 0usize;
         while index < text.len() {
@@ -789,9 +789,15 @@ fn find_whitespace_token(
     text: &str,
     start: usize,
     token: &[u8],
-    prefix_tables: &mut Vec<(Vec<u8>, Vec<usize>)>,
+    prefix_tables: &mut Vec<(*const u8, usize, Vec<usize>)>,
 ) -> Option<usize> {
-    let table_index = prefix_tables.iter().position(|(cached_token, _)| *cached_token == token);
+    // The token is borrowed from immutable codec configuration throughout
+    // one decode, so its address and length identify repeated searches
+    // without comparing every marker byte again.
+    let token_ptr = token.as_ptr();
+    let table_index = prefix_tables
+        .iter()
+        .position(|(cached_ptr, cached_len, _)| *cached_ptr == token_ptr && *cached_len == token.len());
     let table_index = table_index.unwrap_or_else(|| {
         let mut prefix = vec![0; token.len()];
         let mut matched = 0;
@@ -804,10 +810,10 @@ fn find_whitespace_token(
             }
             prefix[index] = matched;
         }
-        prefix_tables.push((token.to_vec(), prefix));
+        prefix_tables.push((token_ptr, token.len(), prefix));
         prefix_tables.len() - 1
     });
-    let prefix = &prefix_tables[table_index].1;
+    let prefix = &prefix_tables[table_index].2;
 
     let bytes = text.as_bytes();
     let mut matched = 0;
