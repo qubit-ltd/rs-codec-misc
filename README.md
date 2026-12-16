@@ -77,9 +77,12 @@ whitespace enabled and separator ` : `, `1f\t : 8b` decodes to
 Required separators remain required. Non-whitespace separators are matched
 exactly; a whitespace-only separator still requires whitespace between bytes,
 and ignored ASCII whitespace may consume additional adjacent whitespace.
-With ignored ASCII whitespace enabled, a trailing single-space separator may
-end the input: `"1f "` decodes to `[0x1f]`. In strict mode the same input
-returns `InvalidInput`; a colon separator still rejects `"1f:"`.
+With ignored ASCII whitespace enabled, an all-ASCII-whitespace separator
+may end the input when only ignorable ASCII whitespace remains after the last
+complete byte: with a single-space separator, both `"1f "` and `"1f \t"`
+decode to `[0x1f]`. In strict mode, these actual trailing separators return
+`InvalidInput` because no byte follows them. A colon separator rejects `"1f:"`
+with or without ignored ASCII whitespace.
 
 ### 🔐 **Base64 Bytes**
 
@@ -754,7 +757,7 @@ Bundled decoders return `MiscCodecResult<T>`, an alias for
 | `InvalidLength` | Input length does not satisfy a codec requirement; an unformatted hex value with an odd number of nibbles is invalid length |
 | `InvalidEscape` | Input contained a malformed or unsupported escape sequence |
 | `InvalidCharacter` | Input contained a character that cannot appear in that context |
-| `InvalidInput` | Input was rejected by a codec-specific validator; for hex this includes missing or trailing configured separators and incomplete formatted-byte input. With a single-space separator, `"1f "` decodes to `[0x1f]` when ASCII whitespace is ignored, but returns `InvalidInput` in strict mode; `"1f:"` still fails with a colon separator |
+| `InvalidInput` | Input was rejected by a codec-specific validator; for hex this includes missing or trailing configured separators and incomplete formatted-byte input. After a complete byte, an all-ASCII-whitespace separator may end input when ASCII whitespace is ignored and only ignorable whitespace remains: with a single-space separator, `"1f "` and `"1f \t"` decode to `[0x1f]`. Actual trailing separators return `InvalidInput` in strict mode, and a colon separator rejects `"1f:"` in either mode |
 | `InvalidBase64` | Base64 decoding failed; includes a structured category and preserves the underlying `base64::DecodeError` |
 | `InvalidUtf8` | Decoded bytes were not valid UTF-8 |
 
