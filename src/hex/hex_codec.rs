@@ -534,8 +534,11 @@ impl HexCodec {
     }
 
     /// Finds a structural token at the current position or after ignored
-    /// whitespace while preserving its alignment. Whitespace-only tokens use
-    /// KMP, bounding overlap scans to at most `2 * (n + m)` byte comparisons.
+    /// whitespace while preserving its alignment. Mixed markers scan the
+    /// input whitespace run once and compare the marker once. Including the
+    /// marker's leading-whitespace count, that is at most `n + 2 * m` byte
+    /// checks. Whitespace-only tokens use KMP, bounding overlap scans to at
+    /// most `2 * (n + m)` byte comparisons.
     fn find_structural_token(
         &self,
         text: &str,
@@ -548,19 +551,18 @@ impl HexCodec {
                 .token_matches(&text[index..], token, prefix)
                 .then_some(index);
         }
-        if token.bytes().all(|byte| byte.is_ascii_whitespace()) {
+        let marker_whitespace_len = token.bytes().take_while(u8::is_ascii_whitespace).count();
+        if marker_whitespace_len == token.len() {
             return find_whitespace_token(text, index, token.as_bytes());
         }
-        let mut candidate = index;
-        loop {
-            if self.token_matches(&text[candidate..], token, prefix) {
-                return Some(candidate);
-            }
-            if candidate == text.len() || !text.as_bytes()[candidate].is_ascii_whitespace() {
-                return None;
-            }
-            candidate += 1;
+        let input_run_end = self.skip_ascii_whitespace(text, index);
+        let input_whitespace_len = input_run_end - index;
+        if marker_whitespace_len > input_whitespace_len {
+            return None;
         }
+        let candidate = input_run_end - marker_whitespace_len;
+        self.token_matches(&text[candidate..], token, prefix)
+            .then_some(candidate)
     }
 
     /// Matches a structural token using the configured prefix case policy.

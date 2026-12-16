@@ -771,3 +771,47 @@ fn test_structural_token_scan_handles_long_near_matches_and_utf8_boundary() {
         Err(MiscCodecError::MissingPrefix { .. })
     ));
 }
+
+#[test]
+fn test_mixed_marker_alignment_checks_long_whitespace_run_once() {
+    let marker_whitespace = " ".repeat(4 * 1024);
+    let marker = format!("{marker_whitespace}X");
+    let leading = " ".repeat(8 * 1024);
+    let codec = HexCodec::new()
+        .with_prefix(&marker)
+        .with_ignored_ascii_whitespace(true)
+        .with_ignore_prefix_case(true);
+
+    // For an input run of n whitespace bytes and marker length m, the mixed
+    // path checks at most n + 2 * m bytes: one input scan, one marker-prefix
+    // scan, and one full marker comparison.
+    assert_eq!(
+        vec![0x1f],
+        codec.decode(&format!("{marker_whitespace}x1f")).unwrap()
+    );
+    assert_eq!(
+        vec![0x1f],
+        codec
+            .decode(&format!("{leading}{marker_whitespace}x1f"))
+            .unwrap()
+    );
+    assert!(matches!(
+        codec.decode(&format!("{leading}Y1f")),
+        Err(MiscCodecError::MissingPrefix { .. })
+    ));
+
+    let byte_codec = HexCodec::new()
+        .with_byte_prefix(&marker)
+        .with_ignored_ascii_whitespace(true)
+        .with_ignore_prefix_case(true);
+    assert_eq!(
+        vec![0x1f],
+        byte_codec
+            .decode(&format!("{leading}{marker_whitespace}x1f"))
+            .unwrap()
+    );
+    assert!(matches!(
+        byte_codec.decode(&format!("{leading}Y1f")),
+        Err(MiscCodecError::MissingPrefix { .. })
+    ));
+}
