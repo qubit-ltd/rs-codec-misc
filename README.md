@@ -747,10 +747,10 @@ Bundled decoders return `MiscCodecResult<T>`, an alias for
 |-------|---------|
 | `MissingPrefix` | A configured whole or per-byte hex prefix was required but missing |
 | `InvalidDigit` | Input contained a digit that is invalid for the requested radix |
-| `InvalidLength` | Input length does not satisfy a codec requirement |
+| `InvalidLength` | Input length does not satisfy a codec requirement; an unformatted hex value with an odd number of nibbles is invalid length |
 | `InvalidEscape` | Input contained a malformed or unsupported escape sequence |
 | `InvalidCharacter` | Input contained a character that cannot appear in that context |
-| `InvalidInput` | Input was rejected by a codec-specific validator |
+| `InvalidInput` | Input was rejected by a codec-specific validator; for hex this includes missing or trailing configured separators and incomplete formatted-byte input |
 | `InvalidBase64` | Base64 decoding failed; includes a structured category and preserves the underlying `base64::DecodeError` |
 | `InvalidUtf8` | Decoded bytes were not valid UTF-8 |
 

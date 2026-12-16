@@ -678,10 +678,10 @@ fn main() {
 |------|------|
 | `MissingPrefix` | 配置了整体或逐字节十六进制前缀，但输入缺少该前缀 |
 | `InvalidDigit` | 输入包含不符合指定进制的数字字符 |
-| `InvalidLength` | 输入长度不满足 codec 要求 |
+| `InvalidLength` | 输入长度不满足 codec 要求；未格式化的十六进制输入含奇数个半字节时属于此类 |
 | `InvalidEscape` | 输入包含畸形或不支持的转义序列 |
 | `InvalidCharacter` | 输入包含当前位置不允许的字符 |
-| `InvalidInput` | 输入被 codec 专属校验拒绝 |
+| `InvalidInput` | 输入未通过 codec 专属校验；对十六进制输入，缺少或末尾多出配置的分隔符，以及格式化字节不完整时均属于此类 |
 | `InvalidBase64` | Base64 解码失败，携带结构化错误分类并保留底层 `base64::DecodeError` |
 | `InvalidUtf8` | 解码后的字节不是合法 UTF-8 |
 
