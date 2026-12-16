@@ -45,16 +45,18 @@ use crate::internal::base64_decode_bound;
 /// substitute for resolving an unconsumed `NeedInput` tail.
 ///
 /// The outer transcoder error reports a position in the input slice passed to
-/// the current call. Its `MiscCodecError` and `base64::DecodeError` source keep
-/// the engine sub-slice position, which can vary with batching, EOF handling,
-/// and output capacity. Errors without an exact engine position use the
-/// failing segment's start in the outer error. These positions are not
-/// cumulative stream offsets.
+/// the current call. For errors returned by the Base64 engine, the
+/// `MiscCodecError` and `base64::DecodeError` source keep the engine sub-slice
+/// position, which can vary with batching, EOF handling, and output capacity.
+/// Adapter-generated errors may not have an engine sub-slice position. Errors
+/// without an exact position use the failing segment's start in the outer
+/// error. These positions are not cumulative stream offsets.
 ///
-/// After `TQ==` has been committed, an adapter reading `__A` at input index 2
+/// After `TQ==` has been committed, an adapter reading `A` at input index 2
 /// reports outer position 2 and inner position 0 for the resulting
-/// `Base64ErrorKind::InvalidByte`. This padding-after-data check is adapter
-/// generated and is distinct from an error position returned by the Base64
+/// `Base64ErrorKind::InvalidByte`. The adapter constructs this error because
+/// data follows committed padding, even though `A` is in the configured
+/// alphabet. This is distinct from an error position returned by the Base64
 /// engine for an invalid byte inside an engine sub-slice.
 ///
 /// # Examples

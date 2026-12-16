@@ -22,10 +22,11 @@ use ::base64::DecodeError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub enum Base64ErrorKind {
-    /// A byte outside the configured alphabet was encountered.
+    /// A byte outside the configured alphabet was encountered, or the stream
+    /// adapter found data after committed terminal padding.
     ///
-    /// This classification remains `InvalidByte` when the stream adapter
-    /// rejects data after committed terminal padding.
+    /// In the adapter-generated padding case, the symbol may still belong to
+    /// the configured alphabet because it follows already committed padding.
     InvalidByte,
     /// The number of Base64 symbols is invalid.
     InvalidLength,
