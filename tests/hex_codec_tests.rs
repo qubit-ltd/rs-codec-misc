@@ -496,8 +496,32 @@ fn test_single_space_separator_reuses_reserved_output_without_allocating() {
 }
 
 #[test]
+fn test_non_overlapping_whitespace_separators_do_not_allocate() {
+    let tab_codec = HexCodec::new().with_separator("\t").with_ignored_ascii_whitespace(true);
+    let mut tab_output = Vec::with_capacity(2);
+    let marker = "\t \n";
+    let marker_codec = HexCodec::new()
+        .with_separator(marker)
+        .with_ignored_ascii_whitespace(true);
+    let mut marker_output = Vec::with_capacity(2);
+
+    let (results, allocations) = measured_allocations(|| {
+        (
+            tab_codec.decode_into("1f \t 8b", &mut tab_output),
+            marker_codec.decode_into("1f \t \n 8b", &mut marker_output),
+        )
+    });
+
+    assert!(results.0.is_ok());
+    assert!(results.1.is_ok());
+    assert_eq!(vec![0x1f, 0x8b], tab_output);
+    assert_eq!(vec![0x1f, 0x8b], marker_output);
+    assert_eq!(allocations, 0, "non-overlapping markers need no cache or prefix table");
+}
+
+#[test]
 fn test_whitespace_separator_reuses_prefix_table_during_one_decode() {
-    let marker = format!("\t{}", " ".repeat(1024));
+    let marker = format!("\t{}\t", " ".repeat(1023));
     let codec = HexCodec::new()
         .with_separator(&marker)
         .with_ignored_ascii_whitespace(true);

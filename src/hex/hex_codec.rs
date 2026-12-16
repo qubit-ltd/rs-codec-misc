@@ -362,10 +362,22 @@ impl HexCodec {
             .as_deref()
             .filter(|separator| !separator.is_empty())
         {
-            return self.decode_separated(text, start_index, separator, output, &mut whitespace_prefixes);
+            return self.decode_separated(
+                text,
+                start_index,
+                separator,
+                output,
+                &mut whitespace_prefixes,
+            );
         }
         if let Some(byte_prefix) = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty()) {
-            return self.decode_byte_prefixed(text, byte_prefix, start_index, output, &mut whitespace_prefixes);
+            return self.decode_byte_prefixed(
+                text,
+                byte_prefix,
+                start_index,
+                output,
+                &mut whitespace_prefixes,
+            );
         }
         self.decode_unprefixed(text, start_index, output)
     }
@@ -435,7 +447,8 @@ impl HexCodec {
             output.push(decode_hex_pair(high_char, low_char));
             index = next_index;
 
-            let separator_index = self.next_separator_index(text, index, separator, whitespace_prefixes);
+            let separator_index =
+                self.next_separator_index(text, index, separator, whitespace_prefixes);
             if separator_index >= text.len() {
                 return Ok(());
             }
@@ -445,7 +458,11 @@ impl HexCodec {
                     "missing separator '{separator}' between hex bytes"
                 )));
             }
-            index = self.next_byte_start(text, separator_index + separator.len(), whitespace_prefixes);
+            index = self.next_byte_start(
+                text,
+                separator_index + separator.len(),
+                whitespace_prefixes,
+            );
             if index >= text.len() {
                 return Err(invalid_hex_input("separator must be followed by a hex byte"));
             }
@@ -531,7 +548,8 @@ impl HexCodec {
     ) -> usize {
         let prefix = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty());
         if let Some(prefix) = prefix
-            && let Some(found) = self.find_structural_token(text, index, prefix, true, whitespace_prefixes)
+            && let Some(found) =
+                self.find_structural_token(text, index, prefix, true, whitespace_prefixes)
         {
             return found;
         }
@@ -777,6 +795,9 @@ impl HexCodec {
 ///
 /// Prefix-table construction and scanning are linear in marker and input
 /// lengths, including overlapping candidates such as `aaaaab` in many `a`s.
+/// Markers whose first byte does not occur in their suffix use a direct scan:
+/// matched prefixes cannot overlap, so only a mismatch boundary can be checked
+/// twice and the total scan remains linear without allocating a prefix table.
 ///
 /// # Parameters
 /// - `text`: Input containing the whitespace run to search.
@@ -791,6 +812,19 @@ fn find_whitespace_token(
     token: &[u8],
     prefix_tables: &mut Vec<(*const u8, usize, Vec<usize>)>,
 ) -> Option<usize> {
+    let bytes = text.as_bytes();
+    if token.len() == 1 || !token[1..].contains(&token[0]) {
+        let mut index = start;
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            let end = index.checked_add(token.len());
+            if end.and_then(|end| bytes.get(index..end)) == Some(token) {
+                return Some(index);
+            }
+            index += 1;
+        }
+        return None;
+    }
+
     // The token is borrowed from immutable codec configuration throughout
     // one decode, so its address and length identify repeated searches
     // without comparing every marker byte again.
@@ -815,7 +849,6 @@ fn find_whitespace_token(
     });
     let prefix = &prefix_tables[table_index].2;
 
-    let bytes = text.as_bytes();
     let mut matched = 0;
     let mut index = start;
     while index < bytes.len() && bytes[index].is_ascii_whitespace() {
