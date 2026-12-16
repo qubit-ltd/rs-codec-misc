@@ -32,8 +32,9 @@ fn decode_in_chunks(encoded: &[u8], chunk_seed: &[u8]) -> Result<Vec<u8>, ()> {
         pending.extend_from_slice(&encoded[offset..end]);
         offset = end;
         while !pending.is_empty() {
-            // SAFETY: pending is nonempty and the complete available slice is passed.
-            // The codec's streaming preconditions are therefore satisfied.
+            // SAFETY: pending is nonempty and the complete available slice is
+            // passed. The codec's streaming preconditions are therefore
+            // satisfied.
             match unsafe { Codec::decode(&mut codec, &pending, 0) } {
                 Ok((value, consumed)) => {
                     assert!(consumed.get() <= pending.len());
@@ -54,8 +55,9 @@ fn decode_in_chunks(encoded: &[u8], chunk_seed: &[u8]) -> Result<Vec<u8>, ()> {
         }
     }
     while !pending.is_empty() {
-        // SAFETY: pending is nonempty and the complete available slice is passed.
-        // EOF is explicit here, so the codec's EOF decoding preconditions hold.
+        // SAFETY: pending is nonempty and the complete available slice is
+        // passed. EOF is explicit here, so the codec's EOF decoding
+        // preconditions hold.
         match unsafe { Codec::decode_eof(&mut codec, &pending, 0) } {
             Ok((value, consumed)) => {
                 assert!(consumed.get() <= pending.len());

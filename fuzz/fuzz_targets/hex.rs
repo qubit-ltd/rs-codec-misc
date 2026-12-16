@@ -43,11 +43,30 @@ fuzz_target!(|data: &[u8]| {
         assert_eq!(bytes, codec.decode(&decorated).expect("hex structural whitespace"));
     }
 
-    let mut output = vec![0xa5];
-    let original = output.clone();
-    if codec.decode_into("0g", &mut output).is_err() {
-        assert_eq!(original, output);
+    let mut rollback_payload = bytes.to_vec();
+    if rollback_payload.is_empty() {
+        rollback_payload.push(0);
     }
+    rollback_payload.push(0x5a);
+    let mut malformed = codec.encode(&rollback_payload);
+    malformed.pop();
+    malformed.push('g');
+    let mut output = vec![0xa5, 0x3c];
+    let original = output.clone();
+    assert!(codec.decode_into(&malformed, &mut output).is_err());
+    assert_eq!(original, output);
+
+    // This fixed payload decodes one byte before the malformed final digit.
+    let fixed_codec = HexCodec::new();
+    let mut fixed_malformed = fixed_codec.encode(&[0x12, 0x34]);
+    fixed_malformed.pop();
+    fixed_malformed.push('g');
+    let mut fixed_output = vec![0xa5];
+    let fixed_original = fixed_output.clone();
+    assert!(fixed_codec
+        .decode_into(&fixed_malformed, &mut fixed_output)
+        .is_err());
+    assert_eq!(fixed_original, fixed_output);
     if let Ok(text) = std::str::from_utf8(bytes) {
         let _ = codec.decode(text);
     }
