@@ -7,9 +7,65 @@
 // =============================================================================
 //! Tests for hexadecimal byte encoding.
 
+use std::alloc::GlobalAlloc;
+use std::alloc::Layout;
+use std::alloc::System;
+use std::cell::Cell;
+
 use qubit_codec_misc::HexCodec;
 use qubit_codec_misc::HexCodecConfig;
 use qubit_codec_misc::MiscCodecError;
+
+thread_local! {
+    static COUNT_ALLOCATIONS: Cell<bool> = const { Cell::new(false) };
+    static ALLOCATION_COUNT: Cell<usize> = const { Cell::new(0) };
+}
+
+struct ThreadCountingAllocator;
+
+fn note_allocation() {
+    if COUNT_ALLOCATIONS.try_with(Cell::get).unwrap_or(false) {
+        let _ = ALLOCATION_COUNT.try_with(|count| count.set(count.get() + 1));
+    }
+}
+
+// SAFETY: Every allocation operation is forwarded to System with unchanged arguments.
+unsafe impl GlobalAlloc for ThreadCountingAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        note_allocation();
+        // SAFETY: The caller-provided layout is forwarded unchanged.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        note_allocation();
+        // SAFETY: The caller-provided layout is forwarded unchanged.
+        unsafe { System.alloc_zeroed(layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        note_allocation();
+        // SAFETY: The caller-provided allocation arguments are forwarded unchanged.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: The caller-provided allocation arguments are forwarded unchanged.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: ThreadCountingAllocator = ThreadCountingAllocator;
+
+fn measured_allocations<T>(operation: impl FnOnce() -> T) -> (T, usize) {
+    COUNT_ALLOCATIONS.with(|enabled| assert!(!enabled.get(), "allocation measurements cannot nest"));
+    ALLOCATION_COUNT.with(|count| count.set(0));
+    COUNT_ALLOCATIONS.with(|enabled| enabled.set(true));
+    let result = operation();
+    COUNT_ALLOCATIONS.with(|enabled| enabled.set(false));
+    (result, ALLOCATION_COUNT.with(Cell::get))
+}
 
 #[test]
 fn test_hex_codec_reuses_named_configuration() {
@@ -422,6 +478,53 @@ fn test_whitespace_separator_accepts_surrounding_ignored_whitespace() {
         assert!(strict.decode(&format!("1f {separator}8b")).is_err());
         assert!(strict.decode(&format!("1f{separator} 8b")).is_err());
     }
+}
+
+#[test]
+fn test_single_space_separator_reuses_reserved_output_without_allocating() {
+    let codec = HexCodec::new()
+        .with_separator(" ")
+        .with_ignored_ascii_whitespace(true);
+    let mut output = Vec::with_capacity(32);
+
+    let (result, allocations) = measured_allocations(|| codec.decode_into("1f 8b 00 ff", &mut output));
+
+    assert!(result.is_ok());
+    assert_eq!(vec![0x1f, 0x8b, 0x00, 0xff], output);
+    assert_eq!(allocations, 0, "reserved output should avoid token-table allocations");
+}
+
+#[test]
+fn test_whitespace_separator_reuses_prefix_table_during_one_decode() {
+    let codec = HexCodec::new()
+        .with_separator("\t     ")
+        .with_ignored_ascii_whitespace(true);
+    let input = "1f   \t     8b   \t     00   \t     ff";
+    let mut output = Vec::with_capacity(4);
+
+    let (result, allocations) = measured_allocations(|| codec.decode_into(input, &mut output));
+
+    assert!(result.is_ok());
+    assert_eq!(vec![0x1f, 0x8b, 0x00, 0xff], output);
+    assert_eq!(allocations, 3, "cache, table, and marker key should be allocated once per decode");
+}
+
+#[test]
+fn test_ignored_whitespace_separator_accepts_trailing_space_but_strict_mode_rejects_it() {
+    let ignored = HexCodec::new()
+        .with_separator(" ")
+        .with_ignored_ascii_whitespace(true);
+    assert_eq!(vec![0x1f], ignored.decode("1f ").unwrap());
+
+    let strict = HexCodec::new().with_separator(" ");
+    assert!(matches!(
+        strict.decode("1f "),
+        Err(MiscCodecError::InvalidInput { codec: "hex", .. })
+    ));
+    assert!(matches!(
+        HexCodec::new().with_separator(":").with_ignored_ascii_whitespace(true).decode("1f:"),
+        Err(MiscCodecError::InvalidInput { codec: "hex", .. })
+    ));
 }
 
 #[test]
