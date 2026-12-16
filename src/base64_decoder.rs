@@ -40,12 +40,22 @@ use crate::internal::base64_decode_bound;
 /// position plus `required`; when switching to an empty buffer at index zero,
 /// provide at least `required` slots.
 ///
+/// After confirmed EOF, retry `transcode_eof` until it completes the visible
+/// input, then call `finish` to close the active stream. `finish` is not a
+/// substitute for resolving an unconsumed `NeedInput` tail.
+///
 /// The outer transcoder error reports a position in the input slice passed to
 /// the current call. Its `MiscCodecError` and `base64::DecodeError` source keep
 /// the engine sub-slice position, which can vary with batching, EOF handling,
 /// and output capacity. Errors without an exact engine position use the
 /// failing segment's start in the outer error. These positions are not
 /// cumulative stream offsets.
+///
+/// After `TQ==` has been committed, an adapter reading `__A` at input index 2
+/// reports outer position 2 and inner position 0 for the resulting
+/// `Base64ErrorKind::InvalidByte`. This padding-after-data check is adapter
+/// generated and is distinct from an error position returned by the Base64
+/// engine for an invalid byte inside an engine sub-slice.
 ///
 /// # Examples
 ///
@@ -63,6 +73,7 @@ use crate::internal::base64_decode_bound;
 /// // Keep the unconsumed TQ, append ==, and confirm EOF with the source.
 /// let progress = decoder.transcode_eof(b"TQ==", 0, &mut output, 0).unwrap();
 /// assert_eq!(progress.read(), 4);
+/// assert!(matches!(progress.status(), qubit_codec::TranscodeStatus::Complete));
 /// assert_eq!(&output[..progress.written()], b"M");
 /// assert_eq!(decoder.finish(&mut [], 0).unwrap(), 0);
 /// ```
@@ -486,7 +497,7 @@ impl Transcoder for Base64Decoder {
         self.decode_segment(input, input_index, output, output_index, true)
     }
 
-    /// Marks a successfully decoded stream as finished.
+    /// Closes an active stream after all confirmed-EOF input was decoded.
     ///
     /// # Parameters
     ///
@@ -501,7 +512,8 @@ impl Transcoder for Base64Decoder {
     /// # Errors
     ///
     /// Returns an invalid-output-index error or a lifecycle error when the
-    /// stream is not ready to finish.
+    /// stream is not ready to finish. Call this only after `transcode_eof` has
+    /// completed the source's final input; it does not consume a pending tail.
     fn finish(&mut self, output: &mut [u8], output_index: usize) -> Result<usize, Self::Error> {
         TranscodeFailure::ensure_output_index(output.len(), output_index)?;
         self.phase.ensure_finish()?;

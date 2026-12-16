@@ -218,17 +218,92 @@ fn test_base64_decoder_strict_alphabet_and_padding_variants() {
                 .is_domain()
         );
 
-        let padding_mismatch = if accepted.ends_with(b"=") {
+        let missing_padding = if accepted.ends_with(b"=") {
             &accepted[..accepted.len() - 1]
         } else {
-            b"+/8=".as_slice()
+            accepted
         };
-        assert!(
-            decoder
-                .transcode_complete_into(padding_mismatch, &mut output)
-                .expect_err("padding mismatch should fail")
-                .is_domain()
-        );
+        if accepted.ends_with(b"=") {
+            assert!(
+                decoder
+                    .transcode_complete_into(missing_padding, &mut output)
+                    .expect_err("missing padding should fail")
+                    .is_domain()
+            );
+            assert!(
+                codec
+                    .decode(core::str::from_utf8(missing_padding).expect("ASCII"))
+                    .is_err()
+            );
+        }
+    }
+}
+
+#[test]
+fn test_base64_decoder_reports_current_call_and_adapter_error_positions() {
+    let mut decoder = Base64Decoder::standard();
+    decoder.reset(&mut [], 0).expect("reset");
+    let mut output = [0; 3];
+    let progress = decoder
+        .transcode(b"TQ==", 0, &mut output, 0)
+        .expect("decode and commit the padded quantum");
+    assert_eq!((progress.read(), progress.written()), (4, 1));
+
+    let error = decoder
+        .transcode(b"xx__A", 2, &mut output, progress.written())
+        .expect_err("URL-safe symbols are invalid in the standard alphabet");
+    assert!(matches!(
+        error.domain_ref(),
+        Some(MiscCodecError::InvalidBase64 {
+            kind: Base64ErrorKind::InvalidByte,
+            input_index: Some(0),
+            symbol: Some(b'_'),
+            ..
+        })
+    ));
+    assert_eq!(
+        error
+            .domain_error_ref()
+            .and_then(|domain| domain.input_index()),
+        Some(2)
+    );
+}
+
+#[test]
+fn test_base64_decoder_classifies_missing_padding_separately_from_alphabet_errors() {
+    for (mut decoder, input) in [
+        (Base64Decoder::standard(), b"+/8".as_slice()),
+        (Base64Decoder::url_safe(), b"-_8".as_slice()),
+    ] {
+        decoder.reset(&mut [], 0).expect("reset");
+        let error = decoder
+            .transcode_complete_into(input, &mut [0; 3])
+            .expect_err("padded configuration rejects missing padding");
+        assert!(matches!(
+            error.domain_ref(),
+            Some(MiscCodecError::InvalidBase64 {
+                kind: Base64ErrorKind::InvalidPadding,
+                input_index: None,
+                ..
+            })
+        ));
+    }
+
+    for (mut decoder, input) in [
+        (Base64Decoder::standard(), b"-_8=".as_slice()),
+        (Base64Decoder::url_safe(), b"+/8=".as_slice()),
+    ] {
+        decoder.reset(&mut [], 0).expect("reset");
+        let error = decoder
+            .transcode_complete_into(input, &mut [0; 3])
+            .expect_err("foreign alphabet is an invalid byte");
+        assert!(matches!(
+            error.domain_ref(),
+            Some(MiscCodecError::InvalidBase64 {
+                kind: Base64ErrorKind::InvalidByte,
+                ..
+            })
+        ));
     }
 }
 
