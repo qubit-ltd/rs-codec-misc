@@ -280,7 +280,11 @@ impl HexCodec {
     /// missing, when the normalized digit count is odd, or when a non-hex
     /// digit is found. Returns [`MiscCodecError::InvalidInput`] for missing or
     /// trailing separators and incomplete formatted bytes; an unformatted odd
-    /// nibble returns [`MiscCodecError::InvalidLength`].
+    /// nibble returns [`MiscCodecError::InvalidLength`]. In ignore-whitespace
+    /// mode, a single-space separator accepts `"1f "` and decodes it as
+    /// `[0x1f]`; strict mode returns [`MiscCodecError::InvalidInput`] for that
+    /// input. A colon separator still rejects `"1f:"` in ignore-whitespace
+    /// mode.
     #[inline]
     pub fn decode(&self, text: &str) -> MiscCodecResult<Vec<u8>> {
         let mut output = Vec::new();
@@ -344,7 +348,8 @@ impl HexCodec {
     /// [`MiscCodecError::InvalidInput`] for malformed separator syntax.
     #[inline]
     fn decode_append(&self, text: &str, output: &mut Vec<u8>) -> MiscCodecResult<()> {
-        let start_index = self.consume_prefix(text)?;
+        let mut whitespace_prefixes = Vec::new();
+        let start_index = self.consume_prefix(text, &mut whitespace_prefixes)?;
         let is_plain = !self.config.ignore_ascii_whitespace
             && self.config.byte_prefix.as_deref().is_none_or(str::is_empty)
             && self.config.separator.as_deref().is_none_or(str::is_empty);
@@ -357,10 +362,10 @@ impl HexCodec {
             .as_deref()
             .filter(|separator| !separator.is_empty())
         {
-            return self.decode_separated(text, start_index, separator, output);
+            return self.decode_separated(text, start_index, separator, output, &mut whitespace_prefixes);
         }
         if let Some(byte_prefix) = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty()) {
-            return self.decode_byte_prefixed(text, byte_prefix, start_index, output);
+            return self.decode_byte_prefixed(text, byte_prefix, start_index, output, &mut whitespace_prefixes);
         }
         self.decode_unprefixed(text, start_index, output)
     }
@@ -380,11 +385,15 @@ impl HexCodec {
     /// A complete configured prefix is matched before ignored ASCII whitespace
     /// is skipped, so whitespace that belongs to the prefix is preserved.
     #[inline]
-    fn consume_prefix(&self, text: &str) -> MiscCodecResult<usize> {
+    fn consume_prefix(
+        &self,
+        text: &str,
+        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+    ) -> MiscCodecResult<usize> {
         let Some(prefix) = self.config.prefix.as_deref().filter(|prefix| !prefix.is_empty()) else {
             return Ok(0);
         };
-        self.find_structural_token(text, 0, prefix, true)
+        self.find_structural_token(text, 0, prefix, true, whitespace_prefixes)
             .map(|index| index + prefix.len())
             .ok_or_else(|| MiscCodecError::MissingPrefix {
                 prefix: prefix.to_owned(),
@@ -413,19 +422,20 @@ impl HexCodec {
         mut index: usize,
         separator: &str,
         output: &mut Vec<u8>,
+        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
     ) -> MiscCodecResult<()> {
-        index = self.next_byte_start(text, index);
+        index = self.next_byte_start(text, index, whitespace_prefixes);
         if index >= text.len() {
             return Ok(());
         }
         loop {
-            index = self.consume_byte_prefix(text, index)?;
+            index = self.consume_byte_prefix(text, index, whitespace_prefixes)?;
             let (_, high_char, next_index) = read_required_hex_digit(text, index)?;
             let (_, low_char, next_index) = read_required_hex_digit(text, next_index)?;
             output.push(decode_hex_pair(high_char, low_char));
             index = next_index;
 
-            let separator_index = self.next_separator_index(text, index, separator);
+            let separator_index = self.next_separator_index(text, index, separator, whitespace_prefixes);
             if separator_index >= text.len() {
                 return Ok(());
             }
@@ -435,7 +445,7 @@ impl HexCodec {
                     "missing separator '{separator}' between hex bytes"
                 )));
             }
-            index = self.next_byte_start(text, separator_index + separator.len());
+            index = self.next_byte_start(text, separator_index + separator.len(), whitespace_prefixes);
             if index >= text.len() {
                 return Err(invalid_hex_input("separator must be followed by a hex byte"));
             }
@@ -456,11 +466,16 @@ impl HexCodec {
     /// Returns [`MiscCodecError::MissingPrefix`] when the configured per-byte
     /// prefix is absent.
     #[inline]
-    fn consume_byte_prefix(&self, text: &str, index: usize) -> MiscCodecResult<usize> {
+    fn consume_byte_prefix(
+        &self,
+        text: &str,
+        index: usize,
+        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+    ) -> MiscCodecResult<usize> {
         let Some(prefix) = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty()) else {
             return Ok(index);
         };
-        self.find_structural_token(text, index, prefix, true)
+        self.find_structural_token(text, index, prefix, true, whitespace_prefixes)
             .map(|found| found + prefix.len())
             .ok_or_else(|| MiscCodecError::MissingPrefix {
                 prefix: prefix.to_owned(),
@@ -479,14 +494,20 @@ impl HexCodec {
     /// trailing whitespace remains.
     #[must_use]
     #[inline]
-    fn next_separator_index(&self, text: &str, index: usize, separator: &str) -> usize {
+    fn next_separator_index(
+        &self,
+        text: &str,
+        index: usize,
+        separator: &str,
+        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+    ) -> usize {
         if separator.chars().all(|ch| ch.is_ascii_whitespace()) {
             let whitespace_end = self.skip_ascii_whitespace(text, index);
             if whitespace_end >= text.len() {
                 return whitespace_end;
             }
         }
-        self.find_structural_token(text, index, separator, false)
+        self.find_structural_token(text, index, separator, false, whitespace_prefixes)
             .unwrap_or_else(|| self.skip_ignored(text, index))
     }
 
@@ -502,10 +523,15 @@ impl HexCodec {
     /// precedence over whitespace skipping.
     #[must_use]
     #[inline]
-    fn next_byte_start(&self, text: &str, index: usize) -> usize {
+    fn next_byte_start(
+        &self,
+        text: &str,
+        index: usize,
+        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+    ) -> usize {
         let prefix = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty());
         if let Some(prefix) = prefix
-            && let Some(found) = self.find_structural_token(text, index, prefix, true)
+            && let Some(found) = self.find_structural_token(text, index, prefix, true, whitespace_prefixes)
         {
             return found;
         }
@@ -527,13 +553,23 @@ impl HexCodec {
     ///
     /// # Returns
     /// The token's byte index, or `None` when no match is found.
-    fn find_structural_token(&self, text: &str, index: usize, token: &str, prefix: bool) -> Option<usize> {
+    fn find_structural_token(
+        &self,
+        text: &str,
+        index: usize,
+        token: &str,
+        prefix: bool,
+        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
+    ) -> Option<usize> {
+        if self.token_matches(&text[index..], token, prefix) {
+            return Some(index);
+        }
         if !self.config.ignore_ascii_whitespace {
-            return self.token_matches(&text[index..], token, prefix).then_some(index);
+            return None;
         }
         let marker_whitespace_len = token.bytes().take_while(u8::is_ascii_whitespace).count();
         if marker_whitespace_len == token.len() {
-            return find_whitespace_token(text, index, token.as_bytes());
+            return find_whitespace_token(text, index, token.as_bytes(), whitespace_prefixes);
         }
         let input_run_end = self.skip_ascii_whitespace(text, index);
         let input_whitespace_len = input_run_end - index;
@@ -628,10 +664,11 @@ impl HexCodec {
         prefix: &str,
         mut index: usize,
         output: &mut Vec<u8>,
+        whitespace_prefixes: &mut Vec<(Vec<u8>, Vec<usize>)>,
     ) -> MiscCodecResult<()> {
         let mut digit_count = 0usize;
         while index < text.len() {
-            index = self.next_byte_start(text, index);
+            index = self.next_byte_start(text, index, whitespace_prefixes);
             if index >= text.len() {
                 break;
             }
@@ -748,18 +785,29 @@ impl HexCodec {
 ///
 /// # Returns
 /// The marker's byte index, or `None` when no match is found.
-fn find_whitespace_token(text: &str, start: usize, token: &[u8]) -> Option<usize> {
-    let mut prefix = vec![0; token.len()];
-    let mut matched = 0;
-    for index in 1..token.len() {
-        while matched > 0 && token[index] != token[matched] {
-            matched = prefix[matched - 1];
+fn find_whitespace_token(
+    text: &str,
+    start: usize,
+    token: &[u8],
+    prefix_tables: &mut Vec<(Vec<u8>, Vec<usize>)>,
+) -> Option<usize> {
+    let table_index = prefix_tables.iter().position(|(cached_token, _)| *cached_token == token);
+    let table_index = table_index.unwrap_or_else(|| {
+        let mut prefix = vec![0; token.len()];
+        let mut matched = 0;
+        for index in 1..token.len() {
+            while matched > 0 && token[index] != token[matched] {
+                matched = prefix[matched - 1];
+            }
+            if token[index] == token[matched] {
+                matched += 1;
+            }
+            prefix[index] = matched;
         }
-        if token[index] == token[matched] {
-            matched += 1;
-        }
-        prefix[index] = matched;
-    }
+        prefix_tables.push((token.to_vec(), prefix));
+        prefix_tables.len() - 1
+    });
+    let prefix = &prefix_tables[table_index].1;
 
     let bytes = text.as_bytes();
     let mut matched = 0;
