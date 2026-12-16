@@ -539,6 +539,44 @@ fn test_whitespace_separator_reuses_prefix_table_during_one_decode() {
 }
 
 #[test]
+fn test_hex_codec_reuses_cache_for_overlapping_whitespace_markers() {
+    let codec = HexCodec::new()
+        .with_byte_prefix("\t\t")
+        .with_separator("  ")
+        .with_ignored_ascii_whitespace(true);
+    let expected = [
+        vec![0x1f, 0x8b, 0x00],
+        (0..32).map(|index| if index == 0 { 0x1f } else { index as u8 }).collect(),
+    ];
+    let inputs = expected
+        .iter()
+        .map(|bytes| {
+            let mut input = String::from(" \t\t1f");
+            for byte in bytes.iter().skip(1) {
+                input.push_str("\t   \t\t");
+                input.push_str(&format!("{byte:02x}"));
+            }
+            input
+        })
+        .collect::<Vec<_>>();
+    let mut outputs = expected
+        .iter()
+        .map(|bytes| Vec::with_capacity(bytes.len()))
+        .collect::<Vec<_>>();
+
+    for ((input, expected), output) in inputs.iter().zip(&expected).zip(&mut outputs) {
+        let (result, allocations) = measured_allocations(|| codec.decode_into(input, output));
+
+        assert!(result.is_ok(), "input should decode: {input:?}");
+        assert_eq!(expected, output);
+        assert!(
+            allocations <= 4,
+            "overlapping markers should share cached tables, got {allocations} allocations"
+        );
+    }
+}
+
+#[test]
 fn test_ignored_whitespace_separator_accepts_trailing_space_but_strict_mode_rejects_it() {
     let ignored = HexCodec::new().with_separator(" ").with_ignored_ascii_whitespace(true);
     assert_eq!(vec![0x1f], ignored.decode("1f ").unwrap());
