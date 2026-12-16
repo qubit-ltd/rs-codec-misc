@@ -262,9 +262,7 @@ fn test_base64_decoder_reports_current_call_and_adapter_error_positions() {
         })
     ));
     assert_eq!(
-        error
-            .domain_error_ref()
-            .and_then(|domain| domain.input_index()),
+        error.domain_error_ref().and_then(|domain| domain.input_index()),
         Some(2)
     );
 }

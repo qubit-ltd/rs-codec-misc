@@ -587,8 +587,8 @@ fn test_safe_hex_adapter_readme() {
         }
     }
 
-    // Complete says this call consumed its visible input; only the source tells us
-    // it has ended.
+    // Complete says this call consumed its visible input; only the source tells
+    // us it has ended.
     assert!(pending.is_empty());
     let eof = decoder
         .transcode_eof(&pending, 0, &mut output, written)

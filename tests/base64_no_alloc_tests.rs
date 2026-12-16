@@ -36,20 +36,22 @@ fn note_allocation() {
 unsafe impl GlobalAlloc for ThreadCountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         note_allocation();
-        // SAFETY: The caller supplied this layout, which is forwarded unchanged.
+        // SAFETY: The caller supplied this layout, which is forwarded
+        // unchanged.
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         note_allocation();
-        // SAFETY: The caller supplied this layout, which is forwarded unchanged.
+        // SAFETY: The caller supplied this layout, which is forwarded
+        // unchanged.
         unsafe { System.alloc_zeroed(layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         note_allocation();
-        // SAFETY: The caller supplied this pointer, layout, and size, all forwarded
-        // unchanged.
+        // SAFETY: The caller supplied this pointer, layout, and size, all
+        // forwarded unchanged.
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 

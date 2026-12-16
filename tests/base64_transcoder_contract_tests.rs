@@ -533,7 +533,8 @@ fn test_base64_transcoder_malformed_every_split_and_capacity() {
                     let mut actual = Vec::new();
                     let result = (|| -> Result<(), TranscodeDecodeError<MiscCodecError>> {
                         let read = drive_decode_part(&mut decoder, &input[..split], false, capacity, &mut actual)?;
-                        // Retain the unconsumed prefix and append the second chunk.
+                        // Retain the unconsumed prefix and append the second
+                        // chunk.
                         drive_decode_part(&mut decoder, &input[read..], true, capacity, &mut actual)?;
                         assert_eq!(decoder.finish(&mut [], 0)?, 0);
                         Ok(())

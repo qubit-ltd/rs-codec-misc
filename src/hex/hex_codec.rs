@@ -359,12 +359,7 @@ impl HexCodec {
         {
             return self.decode_separated(text, start_index, separator, output);
         }
-        if let Some(byte_prefix) = self
-            .config
-            .byte_prefix
-            .as_deref()
-            .filter(|prefix| !prefix.is_empty())
-        {
+        if let Some(byte_prefix) = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty()) {
             return self.decode_byte_prefixed(text, byte_prefix, start_index, output);
         }
         self.decode_unprefixed(text, start_index, output)
@@ -386,12 +381,7 @@ impl HexCodec {
     /// is skipped, so whitespace that belongs to the prefix is preserved.
     #[inline]
     fn consume_prefix(&self, text: &str) -> MiscCodecResult<usize> {
-        let Some(prefix) = self
-            .config
-            .prefix
-            .as_deref()
-            .filter(|prefix| !prefix.is_empty())
-        else {
+        let Some(prefix) = self.config.prefix.as_deref().filter(|prefix| !prefix.is_empty()) else {
             return Ok(0);
         };
         self.find_structural_token(text, 0, prefix, true)
@@ -447,9 +437,7 @@ impl HexCodec {
             }
             index = self.next_byte_start(text, separator_index + separator.len());
             if index >= text.len() {
-                return Err(invalid_hex_input(
-                    "separator must be followed by a hex byte",
-                ));
+                return Err(invalid_hex_input("separator must be followed by a hex byte"));
             }
         }
     }
@@ -469,12 +457,7 @@ impl HexCodec {
     /// prefix is absent.
     #[inline]
     fn consume_byte_prefix(&self, text: &str, index: usize) -> MiscCodecResult<usize> {
-        let Some(prefix) = self
-            .config
-            .byte_prefix
-            .as_deref()
-            .filter(|prefix| !prefix.is_empty())
-        else {
+        let Some(prefix) = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty()) else {
             return Ok(index);
         };
         self.find_structural_token(text, index, prefix, true)
@@ -520,11 +503,7 @@ impl HexCodec {
     #[must_use]
     #[inline]
     fn next_byte_start(&self, text: &str, index: usize) -> usize {
-        let prefix = self
-            .config
-            .byte_prefix
-            .as_deref()
-            .filter(|prefix| !prefix.is_empty());
+        let prefix = self.config.byte_prefix.as_deref().filter(|prefix| !prefix.is_empty());
         if let Some(prefix) = prefix
             && let Some(found) = self.find_structural_token(text, index, prefix, true)
         {
@@ -539,17 +518,18 @@ impl HexCodec {
     /// marker's leading-whitespace count, that is at most `n + 2 * m` byte
     /// checks. Whitespace-only tokens use KMP, bounding overlap scans to at
     /// most `2 * (n + m)` byte comparisons.
-    fn find_structural_token(
-        &self,
-        text: &str,
-        index: usize,
-        token: &str,
-        prefix: bool,
-    ) -> Option<usize> {
+    ///
+    /// # Parameters
+    /// - `text`: Input text containing the structural token.
+    /// - `index`: Byte index where the token search begins.
+    /// - `token`: Structural token to match.
+    /// - `prefix`: Whether the token uses the configured prefix case policy.
+    ///
+    /// # Returns
+    /// The token's byte index, or `None` when no match is found.
+    fn find_structural_token(&self, text: &str, index: usize, token: &str, prefix: bool) -> Option<usize> {
         if !self.config.ignore_ascii_whitespace {
-            return self
-                .token_matches(&text[index..], token, prefix)
-                .then_some(index);
+            return self.token_matches(&text[index..], token, prefix).then_some(index);
         }
         let marker_whitespace_len = token.bytes().take_while(u8::is_ascii_whitespace).count();
         if marker_whitespace_len == token.len() {
@@ -566,6 +546,14 @@ impl HexCodec {
     }
 
     /// Matches a structural token using the configured prefix case policy.
+    ///
+    /// # Parameters
+    /// - `text`: Input text at the candidate token position.
+    /// - `token`: Structural token to match.
+    /// - `prefix`: Whether to apply the configured prefix case policy.
+    ///
+    /// # Returns
+    /// `true` when the token matches at the start of `text`.
     fn token_matches(&self, text: &str, token: &str, prefix: bool) -> bool {
         if prefix {
             self.starts_with_prefix(text, token)
@@ -589,12 +577,7 @@ impl HexCodec {
     /// Returns [`MiscCodecError::InvalidLength`] when the normalized digit
     /// count is odd, or [`MiscCodecError::InvalidDigit`] for unsupported
     /// characters.
-    fn decode_unprefixed(
-        &self,
-        text: &str,
-        mut index: usize,
-        output: &mut Vec<u8>,
-    ) -> MiscCodecResult<()> {
+    fn decode_unprefixed(&self, text: &str, mut index: usize, output: &mut Vec<u8>) -> MiscCodecResult<()> {
         let mut pending = None;
         let mut digit_count = 0usize;
         while index < text.len() {
@@ -679,9 +662,7 @@ impl HexCodec {
                 return Err(invalid_hex_digit(index, ch));
             }
             if pair_count != 2 {
-                return Err(invalid_hex_input(
-                    "byte prefix must be followed by two hex digits",
-                ));
+                return Err(invalid_hex_input("byte prefix must be followed by two hex digits"));
             }
             output.push(decode_hex_pair(pair[0].1, pair[1].1));
         }
@@ -759,6 +740,14 @@ impl HexCodec {
 ///
 /// Prefix-table construction and scanning are linear in marker and input
 /// lengths, including overlapping candidates such as `aaaaab` in many `a`s.
+///
+/// # Parameters
+/// - `text`: Input containing the whitespace run to search.
+/// - `start`: Byte index where the search begins.
+/// - `token`: Whitespace-only marker to find.
+///
+/// # Returns
+/// The marker's byte index, or `None` when no match is found.
 fn find_whitespace_token(text: &str, start: usize, token: &[u8]) -> Option<usize> {
     let mut prefix = vec![0; token.len()];
     let mut matched = 0;

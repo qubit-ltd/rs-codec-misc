@@ -128,7 +128,8 @@ fn test_base64_quantum_rejects_foreign_alphabet_and_padding() {
     }
     for input in [b"AA==".as_slice(), b"AAA="] {
         for mut codec in [Base64QuantumCodec::standard(), Base64QuantumCodec::url_safe()] {
-            // SAFETY: each input contains the four units required by this codec.
+            // SAFETY: each input contains the four units required by this
+            // codec.
             let failure =
                 unsafe { Codec::decode(&mut codec, input, 0) }.expect_err("quantum codec should reject padding");
             assert_eq!(Some(4), failure.consumed_units().map(|width| width.get()));

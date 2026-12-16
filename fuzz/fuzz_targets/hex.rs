@@ -63,9 +63,7 @@ fuzz_target!(|data: &[u8]| {
     fixed_malformed.push('g');
     let mut fixed_output = vec![0xa5];
     let fixed_original = fixed_output.clone();
-    assert!(fixed_codec
-        .decode_into(&fixed_malformed, &mut fixed_output)
-        .is_err());
+    assert!(fixed_codec.decode_into(&fixed_malformed, &mut fixed_output).is_err());
     assert_eq!(fixed_original, fixed_output);
     if let Ok(text) = std::str::from_utf8(bytes) {
         let _ = codec.decode(text);

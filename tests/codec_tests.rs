@@ -73,7 +73,8 @@ where
     C: Codec<Value = u8, Unit = u8, DecodeError = MiscCodecError>,
 {
     for input in [b"!%z".as_slice(), b"!%/", b"!%\xff"] {
-        // SAFETY: index 1 has two readable units, exceeding the one-unit minimum.
+        // SAFETY: index 1 has two readable units, exceeding the one-unit
+        // minimum.
         let error = unsafe { Codec::decode(&mut codec, input, 1) }.unwrap_err();
         assert_eq!(Some(2), error.consumed_units().map(|width| width.get()));
         assert!(matches!(
@@ -490,7 +491,8 @@ fn test_c_byte_encoding_contract_is_exhaustive() {
 
         for index in [0, 3] {
             let mut storage = [0xa5_u8; 9];
-            // SAFETY: the writable slice includes exactly the required units at `index`.
+            // SAFETY: the writable slice includes exactly the required units at
+            // `index`.
             let written = unsafe { Codec::encode(&mut codec, &byte, &mut storage[..index + required], index) }
                 .expect("every byte is encodable");
             assert_eq!(required, written, "byte={byte:#04x}, index={index}");
@@ -498,7 +500,8 @@ fn test_c_byte_encoding_contract_is_exhaustive() {
             assert!(storage[..index].iter().all(|unit| *unit == 0xa5));
             assert!(storage[index + written..].iter().all(|unit| *unit == 0xa5));
 
-            // SAFETY: the encoded value is nonempty and the slice ends at known EOF.
+            // SAFETY: the encoded value is nonempty and the slice ends at known
+            // EOF.
             let (decoded, consumed) = unsafe { Codec::decode_eof(&mut codec, &storage[..index + written], index) }
                 .expect("encoded byte decodes at EOF");
             assert_eq!(byte, decoded);
@@ -532,7 +535,8 @@ where
 
         for index in [0, 3] {
             let mut storage = [0xa5_u8; 9];
-            // SAFETY: the writable slice contains exactly encode_len units at index.
+            // SAFETY: the writable slice contains exactly encode_len units at
+            // index.
             let written = unsafe { Codec::encode(&mut codec, &byte, &mut storage[..index + required], index) }.unwrap();
             assert_eq!(required, written, "byte={byte:#04x}, index={index}");
             assert_eq!(expected.as_bytes(), &storage[index..index + written]);

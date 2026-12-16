@@ -30,9 +30,7 @@ fn test_hex_codec_reuses_named_configuration() {
     assert_eq!("0x1F 8B", codec.encode(&[0x1f, 0x8b]));
     assert_eq!(
         vec![0x1f, 0x8b],
-        codec
-            .decode(" 0X1F 8B ")
-            .expect("configured hex should decode")
+        codec.decode(" 0X1F 8B ").expect("configured hex should decode")
     );
 }
 
@@ -63,10 +61,7 @@ fn test_encode_uppercase_with_whole_prefix_and_separator() {
 fn test_encode_uppercase_with_byte_prefix_and_separator() {
     let codec = HexCodec::upper().with_byte_prefix("0x").with_separator(" ");
 
-    assert_eq!(
-        "0x1F 0x8B 0x00 0xFF",
-        codec.encode(&[0x1f, 0x8b, 0x00, 0xff])
-    );
+    assert_eq!("0x1F 0x8B 0x00 0xFF", codec.encode(&[0x1f, 0x8b, 0x00, 0xff]));
     assert_eq!(
         "0x01 0x23 0x45 0x67 0x89 0xAB 0xCD 0xEF",
         codec.encode(&[0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef])
@@ -105,11 +100,7 @@ fn test_hex_codec_reuses_sufficient_capacity_for_structured_input() {
     codec.decode_into(&encoded, &mut output).unwrap();
 
     assert_eq!(bytes, output);
-    assert_eq!(
-        capacity,
-        output.capacity(),
-        "sufficient capacity must be reused"
-    );
+    assert_eq!(capacity, output.capacity(), "sufficient capacity must be reused");
 }
 
 #[test]
@@ -121,11 +112,7 @@ fn test_hex_codec_does_not_reserve_for_ignored_whitespace_only() {
     codec.decode_into(&input, &mut output).unwrap();
 
     assert!(output.is_empty());
-    assert_eq!(
-        0,
-        output.capacity(),
-        "ignored whitespace must not allocate output"
-    );
+    assert_eq!(0, output.capacity(), "ignored whitespace must not allocate output");
 }
 
 #[test]
@@ -174,10 +161,7 @@ fn test_decode_into_appends_successes_and_preserves_output_on_errors() {
             character: 'g'
         }
     ));
-    assert_eq!(
-        before, output,
-        "invalid digit must roll back appended bytes"
-    );
+    assert_eq!(before, output, "invalid digit must roll back appended bytes");
 
     let error = plain
         .decode_into("abc", &mut output)
@@ -190,22 +174,14 @@ fn test_decode_into_appends_successes_and_preserves_output_on_errors() {
             ..
         }
     ));
-    assert_eq!(
-        before, output,
-        "odd digit count must roll back appended bytes"
-    );
+    assert_eq!(before, output, "odd digit count must roll back appended bytes");
 
     let byte_prefixed = HexCodec::new().with_byte_prefix("0x");
     let cases = [("0x1f8b", "missing second byte prefix")];
     for (text, case) in cases {
         let before = output.clone();
-        let error = byte_prefixed
-            .decode_into(text, &mut output)
-            .expect_err(case);
-        assert!(
-            matches!(error, MiscCodecError::MissingPrefix { .. }),
-            "{case}"
-        );
+        let error = byte_prefixed.decode_into(text, &mut output).expect_err(case);
+        assert!(matches!(error, MiscCodecError::MissingPrefix { .. }), "{case}");
         assert_eq!(before, output, "{case} must roll back appended bytes");
     }
 
@@ -221,17 +197,11 @@ fn test_decode_into_appends_successes_and_preserves_output_on_errors() {
             character: 'g'
         }
     ));
-    assert_eq!(
-        before, output,
-        "invalid digit must roll back appended bytes"
-    );
+    assert_eq!(before, output, "invalid digit must roll back appended bytes");
 
     for (text, reason) in [("1f8b", "missing separator"), ("1f:", "trailing separator")] {
         let error = separated.decode_into(text, &mut output).expect_err(reason);
-        assert!(matches!(
-            error,
-            MiscCodecError::InvalidInput { codec: "hex", .. }
-        ));
+        assert!(matches!(error, MiscCodecError::InvalidInput { codec: "hex", .. }));
         assert_eq!(before, output, "{reason} must roll back appended bytes");
     }
 
@@ -248,9 +218,7 @@ fn test_decode_into_appends_successes_and_preserves_output_on_errors() {
 fn test_decode_plain_prefixed_and_separated_hex() {
     assert_eq!(
         vec![0x1f, 0x8b, 0x00, 0xff],
-        HexCodec::new()
-            .decode("1f8B00ff")
-            .expect("plain hex should decode")
+        HexCodec::new().decode("1f8B00ff").expect("plain hex should decode")
     );
 
     assert_eq!(
@@ -344,9 +312,7 @@ fn test_decode_requires_configured_separator_between_bytes() {
     );
     assert_eq!(
         vec![0x1f],
-        codec
-            .decode("1f")
-            .expect("single byte should not require a separator")
+        codec.decode("1f").expect("single byte should not require a separator")
     );
     assert!(
         codec.decode("1f8b").is_err(),
@@ -380,9 +346,7 @@ fn test_decode_rejects_separator_outside_byte_boundaries() {
 
 #[test]
 fn test_decode_keeps_ignored_whitespace_outside_hex_bytes() {
-    let colon_codec = HexCodec::new()
-        .with_separator(":")
-        .with_ignored_ascii_whitespace(true);
+    let colon_codec = HexCodec::new().with_separator(":").with_ignored_ascii_whitespace(true);
     let space_codec = HexCodec::new()
         .with_byte_prefix("0x")
         .with_separator(" ")
@@ -454,10 +418,7 @@ fn test_whitespace_separator_accepts_surrounding_ignored_whitespace() {
             assert_eq!(vec![0xa5], output);
         }
         let strict = HexCodec::new().with_separator(separator);
-        assert_eq!(
-            vec![0x1f, 0x8b],
-            strict.decode(&format!("1f{separator}8b")).unwrap()
-        );
+        assert_eq!(vec![0x1f, 0x8b], strict.decode(&format!("1f{separator}8b")).unwrap());
         assert!(strict.decode(&format!("1f {separator}8b")).is_err());
         assert!(strict.decode(&format!("1f{separator} 8b")).is_err());
     }
@@ -465,9 +426,7 @@ fn test_whitespace_separator_accepts_surrounding_ignored_whitespace() {
 
 #[test]
 fn test_hex_roundtrip_preserves_whitespace_in_structural_tokens() {
-    let prefixed = HexCodec::new()
-        .with_prefix(" 0x")
-        .with_ignored_ascii_whitespace(true);
+    let prefixed = HexCodec::new().with_prefix(" 0x").with_ignored_ascii_whitespace(true);
     let prefixed_text = prefixed.encode(&[0x1f]);
     assert_eq!(" 0x1f", prefixed_text);
     assert_eq!(
@@ -504,9 +463,7 @@ fn test_decode_reports_precise_hex_errors() {
         }
     ));
 
-    let invalid = HexCodec::new()
-        .decode("12xz")
-        .expect_err("invalid digit should fail");
+    let invalid = HexCodec::new().decode("12xz").expect_err("invalid digit should fail");
     assert!(matches!(
         invalid,
         MiscCodecError::InvalidDigit {
@@ -520,19 +477,13 @@ fn test_decode_reports_precise_hex_errors() {
         .with_prefix("0x")
         .decode("1f")
         .expect_err("missing prefix should fail");
-    assert!(matches!(
-        missing_prefix,
-        MiscCodecError::MissingPrefix { .. }
-    ));
+    assert!(matches!(missing_prefix, MiscCodecError::MissingPrefix { .. }));
 
     let missing_second_prefix = HexCodec::new()
         .with_byte_prefix("0x")
         .decode("0x1f8b")
         .expect_err("each byte should require its own prefix");
-    assert!(matches!(
-        missing_second_prefix,
-        MiscCodecError::MissingPrefix { .. }
-    ));
+    assert!(matches!(missing_second_prefix, MiscCodecError::MissingPrefix { .. }));
 
     let invalid_after_prefix = HexCodec::new()
         .with_prefix("0x")
@@ -575,10 +526,7 @@ fn test_decode_reports_precise_hex_errors() {
         .with_ignore_prefix_case(true)
         .decode("0")
         .expect_err("short input should not match prefix");
-    assert!(matches!(
-        too_short_prefix,
-        MiscCodecError::MissingPrefix { .. }
-    ));
+    assert!(matches!(too_short_prefix, MiscCodecError::MissingPrefix { .. }));
 }
 
 #[test]
@@ -589,10 +537,7 @@ fn test_decode_rejects_byte_prefix_without_a_hex_byte() {
         .decode("0x")
         .expect_err("a byte prefix must be followed by two hex digits");
 
-    assert!(matches!(
-        error,
-        MiscCodecError::InvalidInput { codec: "hex", .. }
-    ));
+    assert!(matches!(error, MiscCodecError::InvalidInput { codec: "hex", .. }));
 }
 
 #[test]
@@ -654,9 +599,7 @@ fn test_matched_whitespace_prefix_requires_a_complete_byte() {
 
 #[test]
 fn test_extra_whitespace_preserves_whole_prefix_and_separator() {
-    let prefixed = HexCodec::new()
-        .with_prefix(" 0x")
-        .with_ignored_ascii_whitespace(true);
+    let prefixed = HexCodec::new().with_prefix(" 0x").with_ignored_ascii_whitespace(true);
     assert_eq!(vec![0x1f], prefixed.decode("\t 0x1f").unwrap());
     let separated = HexCodec::new()
         .with_separator(" : ")
@@ -678,8 +621,7 @@ fn test_structural_whitespace_policy_combinations() {
                     let exact = codec.encode(&bytes);
                     assert_eq!(bytes, codec.decode(&exact).unwrap());
                     let decorated =
-                        format!("\n{}", exact.replace(separator, &format!("\n{separator}")))
-                            .replace("0x", "0X");
+                        format!("\n{}", exact.replace(separator, &format!("\n{separator}"))).replace("0x", "0X");
                     if ignore {
                         assert_eq!(bytes, codec.decode(&decorated).unwrap());
                     } else {
@@ -707,10 +649,7 @@ fn test_whitespace_token_scanning_preserves_alignment_and_rollback() {
         .with_separator(" : ")
         .with_ignored_ascii_whitespace(true)
         .with_ignore_prefix_case(true);
-    assert_eq!(
-        vec![0x1f, 0x8b],
-        prefix.decode("\t 0X \tX1f  :  \tX8b").unwrap()
-    );
+    assert_eq!(vec![0x1f, 0x8b], prefix.decode("\t 0X \tX1f  :  \tX8b").unwrap());
 
     let overlapping = HexCodec::new()
         .with_separator("\t     ")
@@ -722,9 +661,7 @@ fn test_whitespace_token_scanning_preserves_alignment_and_rollback() {
     assert_eq!(vec![0x1f, 0x8b], overlapping.decode("1f\t     8b").unwrap());
     assert_eq!(
         vec![0x1f],
-        overlapping
-            .decode(&format!("1f{}", " ".repeat(32 * 1024)))
-            .unwrap()
+        overlapping.decode(&format!("1f{}", " ".repeat(32 * 1024))).unwrap()
     );
 }
 
@@ -785,15 +722,10 @@ fn test_mixed_marker_alignment_checks_long_whitespace_run_once() {
     // For an input run of n whitespace bytes and marker length m, the mixed
     // path checks at most n + 2 * m bytes: one input scan, one marker-prefix
     // scan, and one full marker comparison.
+    assert_eq!(vec![0x1f], codec.decode(&format!("{marker_whitespace}x1f")).unwrap());
     assert_eq!(
         vec![0x1f],
-        codec.decode(&format!("{marker_whitespace}x1f")).unwrap()
-    );
-    assert_eq!(
-        vec![0x1f],
-        codec
-            .decode(&format!("{leading}{marker_whitespace}x1f"))
-            .unwrap()
+        codec.decode(&format!("{leading}{marker_whitespace}x1f")).unwrap()
     );
     assert!(matches!(
         codec.decode(&format!("{leading}Y1f")),
@@ -806,9 +738,7 @@ fn test_mixed_marker_alignment_checks_long_whitespace_run_once() {
         .with_ignore_prefix_case(true);
     assert_eq!(
         vec![0x1f],
-        byte_codec
-            .decode(&format!("{leading}{marker_whitespace}x1f"))
-            .unwrap()
+        byte_codec.decode(&format!("{leading}{marker_whitespace}x1f")).unwrap()
     );
     assert!(matches!(
         byte_codec.decode(&format!("{leading}Y1f")),
