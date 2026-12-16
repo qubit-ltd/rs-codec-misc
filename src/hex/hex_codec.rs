@@ -284,6 +284,7 @@ impl HexCodec {
     /// is ignored, an all-ASCII-whitespace separator may end the input if only
     /// ignorable whitespace remains after the last complete byte: with a
     /// single-space separator, both `"1f "` and `"1f \t"` decode as `[0x1f]`.
+    /// Here, `\t` denotes an actual tab character.
     /// In strict mode, those inputs return [`MiscCodecError::InvalidInput`]
     /// because the trailing separator has no following byte. A colon separator
     /// rejects `"1f:"` with or without ignored ASCII whitespace.
