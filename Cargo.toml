@@ -8,7 +8,6 @@ authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-codec-misc"
 description = "Miscellaneous byte and text format codecs for Rust applications"
-homepage = "https://github.com/qubit-ltd/rs-codec-misc"
 documentation = "https://docs.rs/qubit-codec-misc"
 readme = "README.md"
 keywords = ["codec", "hex", "base64", "percent", "qubit"]
