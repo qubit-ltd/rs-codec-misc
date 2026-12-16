@@ -29,15 +29,13 @@ fuzz_target!(|data: &[u8]| {
         (&URL_SAFE, Base64QuantumCodec::url_safe())
     };
 
-    for chunk in payload.chunks_exact(3) {
+    for chunk in payload.as_chunks::<3>().0 {
         let expected = engine.encode(chunk);
         let mut encoded = [0u8; 4];
         // SAFETY: `chunk` has exactly three bytes and `encoded` has room for
         // the four units written by one quantum.
-        let written = unsafe {
-            Codec::encode(&mut codec, chunk.try_into().expect("chunk width"), &mut encoded, 0)
-                .expect("quantum encoding should succeed")
-        };
+        let written =
+            unsafe { Codec::encode(&mut codec, chunk, &mut encoded, 0).expect("quantum encoding should succeed") };
         assert_eq!(4, written);
         assert_eq!(expected.as_bytes(), &encoded);
 
@@ -45,7 +43,7 @@ fuzz_target!(|data: &[u8]| {
         // encoder, so four units are readable from index zero.
         let (decoded, consumed) =
             unsafe { Codec::decode(&mut codec, &encoded, 0).expect("encoded quantum should decode") };
-        assert_eq!(chunk, decoded);
+        assert_eq!(chunk.as_slice(), decoded.as_slice());
         assert_eq!(4, consumed.get());
     }
 
