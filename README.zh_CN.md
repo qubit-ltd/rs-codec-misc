@@ -58,6 +58,8 @@ Qubit Misc Codec 提供小而明确的编解码器，用于 Qubit Rust crate 和
 `[0x1f, 0x8b]`。此处的 `\t` 表示实际制表符。非纯空白分隔符必须精确匹配；纯空白
 分隔符仍要求字节之间有空白，启用忽略 ASCII 空白后可一并跳过相邻的额外空白。
 启用忽略空白不会取消配置的分隔符要求。
+启用忽略 ASCII 空白时，单空格分隔符可以作为尾随空白结束输入：`"1f "` 解码为
+`[0x1f]`。严格模式下相同输入返回 `InvalidInput`；冒号分隔符下 `"1f:"` 仍会失败。
 
 ### 🔐 **Base64 字节**
 
@@ -86,16 +88,18 @@ Qubit Misc Codec 提供小而明确的编解码器，用于 Qubit Rust crate 和
   通用驱动计算推进后的输出位置和所需缓冲区长度时应使用 checked arithmetic，并在分配前处理溢出。
   畸形输入错误可能发生在部分输出之后；此时流进入 Poisoned 状态，复用前必须 reset。
 - **错误坐标**：`error.domain_error_ref().and_then(|error| error.input_index())` 是当前调用传入的输入切片内位置，
-  不是累计流位置。`MiscCodecError::InvalidBase64` 及其 `base64::DecodeError` source 保留 engine 实际收到的子片段位置；
-  该位置可能随批处理、EOF 路径和输出容量变化。engine 未提供精确位置时，外层错误使用出错片段起点。
+  不是累计流位置。Base64 engine 返回的错误在 `MiscCodecError::InvalidBase64` 及其 `base64::DecodeError` source 中
+  保留 engine 子片段位置；该位置可能随批处理、EOF 路径和输出容量变化。stream adapter 在已提交 padding 后发现额外字节时，
+  会自行构造 `InvalidByte`，其内层索引相对 adapter 的错误片段。engine 未提供精确位置时，外层错误使用出错片段起点。
   需要全流位置的驱动必须自行累计已丢弃的输入。
 
 例如，从索引 2 解码 `__TWFu@AAA`，小输出调用和 EOF 调用的外层错误位置都是 6；内层错误/source 位置分别为 0 和 4，
 二者都不是全流位置。
 
-提交带 padding 的 quantum `TQ==` 后，如果 stream adapter 下一步从输入索引 2 读取 `__A`，非法字节错误的外层位置为 2，
-内层 `MiscCodecError`/`base64::DecodeError` 位置为 0。公开分类仍为 `Base64ErrorKind::InvalidByte`；内层位置相对错误源的片段，
-外层位置相对本次调用的输入切片。这个 padding 后错误由 adapter 产生，与 Base64 engine 在其解码子片段内发现非法字节时返回的位置不同。
+提交带 padding 的 quantum `TQ==` 后，如果 stream adapter 下一步从输入索引 2 读取 `A`，即使 `A` 属于配置的字母表，
+adapter 仍会构造 `InvalidByte` 错误。外层位置为 2，内层 `MiscCodecError`/`base64::DecodeError` 位置为 0。
+内层位置相对 adapter 的错误片段，外层位置相对本次调用的输入切片。这与 Base64 engine 返回的错误不同，
+后者的内层位置相对 engine 实际解码的子片段。
 
 使用流式解码 hook 跳过或替换畸形 percent、form URL 或 C 字符串输入时，codec
 报告当前输入 chunk 中可见的非法跨度，因此畸形输入的恢复结果可能受 chunk
@@ -681,7 +685,7 @@ fn main() {
 | `InvalidLength` | 输入长度不满足 codec 要求；未格式化的十六进制输入含奇数个半字节时属于此类 |
 | `InvalidEscape` | 输入包含畸形或不支持的转义序列 |
 | `InvalidCharacter` | 输入包含当前位置不允许的字符 |
-| `InvalidInput` | 输入未通过 codec 专属校验；对十六进制输入，缺少或末尾多出配置的分隔符，以及格式化字节不完整时均属于此类 |
+| `InvalidInput` | 输入未通过 codec 专属校验；对十六进制输入，缺少或末尾多出配置的分隔符，以及格式化字节不完整时均属于此类。单空格分隔符下，启用忽略 ASCII 空白时 `"1f "` 解码为 `[0x1f]`，严格模式下返回 `InvalidInput`；冒号分隔符下 `"1f:"` 仍会失败 |
 | `InvalidBase64` | Base64 解码失败，携带结构化错误分类并保留底层 `base64::DecodeError` |
 | `InvalidUtf8` | 解码后的字节不是合法 UTF-8 |
 
