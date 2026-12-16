@@ -546,7 +546,9 @@ fn test_hex_codec_reuses_cache_for_overlapping_whitespace_markers() {
         .with_ignored_ascii_whitespace(true);
     let expected = [
         vec![0x1f, 0x8b, 0x00],
-        (0..32).map(|index| if index == 0 { 0x1f } else { index as u8 }).collect(),
+        (0..32)
+            .map(|index| if index == 0 { 0x1f } else { index as u8 })
+            .collect(),
     ];
     let inputs = expected
         .iter()
