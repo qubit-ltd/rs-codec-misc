@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "qubit-codec-misc"
-version = "0.8.7"
+version = "0.9.0"
 dependencies = [
  "base64",
  "percent-encoding",

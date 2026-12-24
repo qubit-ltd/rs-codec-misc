@@ -242,7 +242,7 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-qubit-codec-misc = "0.8"
+qubit-codec-misc = "0.9"
 ```
 
 For traits, adapters, or streaming APIs imported from `qubit_codec`, also add
@@ -251,7 +251,7 @@ For traits, adapters, or streaming APIs imported from `qubit_codec`, also add
 ```toml
 [dependencies]
 qubit-codec = "0.18"
-qubit-codec-misc = "0.8"
+qubit-codec-misc = "0.9"
 ```
 
 ## Example: Parsing a Magic Rule
@@ -534,7 +534,7 @@ Add both direct dependencies:
 ```toml
 [dependencies]
 qubit-codec = "0.18"
-qubit-codec-misc = "0.8"
+qubit-codec-misc = "0.9"
 ```
 
 `HexByteCodec` decodes one byte at a time. It does not accept `HexCodec` whole-value prefixes, per-byte prefixes, or separator configuration; those formatting options do not transfer between the codecs. Keep unconsumed input in `pending`, remove only the `read` prefix, and treat only the `written` output prefix as valid. This fixed two-byte output is sufficient for the example and explicitly cannot produce `NeedOutput`; a general driver must grow or replace its output buffer on `NeedOutput` and retry with unconsumed input. `Complete` means the current call consumed its visible input, not that the source reached EOF. Once the source confirms EOF, call `transcode_eof` with the pending tail, then `finish`.
@@ -618,19 +618,19 @@ For the related short-escape boundary, see the [CStringLiteralCodec EOF short-es
 | `Codec` with associated `Value` and `Unit` | `decode`, `encode` | Convert one value or codec quantum against caller-provided unit buffers |
 
 The low-level codecs convert one byte or one complete quantum.
-[`HexByteCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.HexByteCodec.html)
+[`HexByteCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.HexByteCodec.html)
 excludes prefixes and separators, which are handled by
-[`HexCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.HexCodec.html).
-[`PercentCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.PercentCodec.html)
+[`HexCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.HexCodec.html).
+[`PercentCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.PercentCodec.html)
 and
-[`FormUrlencodedCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.FormUrlencodedCodec.html)
+[`FormUrlencodedCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.FormUrlencodedCodec.html)
 validate UTF-8 when their whole-value decode helpers return a `String`.
-[`Base64QuantumCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.Base64QuantumCodec.html)
+[`Base64QuantumCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.Base64QuantumCodec.html)
 handles only complete quanta;
-[`Base64Codec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.Base64Codec.html),
-[`Base64Encoder`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.Base64Encoder.html),
+[`Base64Codec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.Base64Codec.html),
+[`Base64Encoder`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.Base64Encoder.html),
 and
-[`Base64Decoder`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.Base64Decoder.html)
+[`Base64Decoder`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.Base64Decoder.html)
 already handle final partial groups and padding according to their configured
 policies.
 

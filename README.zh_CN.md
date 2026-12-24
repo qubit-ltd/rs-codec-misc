@@ -184,7 +184,7 @@ assert_eq!(&larger, b"TWFuTWFu");
 
 ```toml
 [dependencies]
-qubit-codec-misc = "0.8"
+qubit-codec-misc = "0.9"
 ```
 
 使用从 `qubit_codec` 导入的 trait、adapter 或流式 API 时，还需将
@@ -193,7 +193,7 @@ qubit-codec-misc = "0.8"
 ```toml
 [dependencies]
 qubit-codec = "0.18"
-qubit-codec-misc = "0.8"
+qubit-codec-misc = "0.9"
 ```
 
 ## 示例：解析 magic 规则
@@ -470,7 +470,7 @@ fn main() {
 ```toml
 [dependencies]
 qubit-codec = "0.18"
-qubit-codec-misc = "0.8"
+qubit-codec-misc = "0.9"
 ```
 
 `HexByteCodec` 每次解码一个字节。它不接受 `HexCodec` 的整体前缀、逐字节前缀或分隔符配置，这些格式选项不能在两个 codec 之间通用。将未消费输入保留在 `pending`，只移除 `read` 指示的前缀；输出中只有 `written` 指示的前缀有效。本例的固定两字节输出足够，因此显式保证不会出现 `NeedOutput`；通用驱动遇到 `NeedOutput` 时必须扩容或换用更大的输出缓冲区，并用未消费输入重试。`Complete` 只表示本次调用消费了当前可见输入，并不表示源已经到达 EOF。只有上游确认 EOF 后，才对 pending 尾部调用 `transcode_eof`，随后调用 `finish`。
@@ -554,20 +554,20 @@ fn main() {
 | `Codec`（关联类型 `Value` 与 `Unit`） | `decode`, `encode` | 在调用方提供的 unit 缓冲区上转换一个值或一个 codec quantum |
 
 底层 codec 每次转换一个字节或一个完整 quantum。
-[`HexByteCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.HexByteCodec.html)
+[`HexByteCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.HexByteCodec.html)
 不处理前缀和分隔符，这些格式选项由
-[`HexCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.HexCodec.html)
+[`HexCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.HexCodec.html)
 负责。
-[`PercentCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.PercentCodec.html)
+[`PercentCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.PercentCodec.html)
 和
-[`FormUrlencodedCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.FormUrlencodedCodec.html)
+[`FormUrlencodedCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.FormUrlencodedCodec.html)
 的完整值解码方法在返回 `String` 时校验 UTF-8。
-[`Base64QuantumCodec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.Base64QuantumCodec.html)
+[`Base64QuantumCodec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.Base64QuantumCodec.html)
 只处理完整 quantum；
-[`Base64Codec`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.Base64Codec.html)、
-[`Base64Encoder`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.Base64Encoder.html)
+[`Base64Codec`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.Base64Codec.html)、
+[`Base64Encoder`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.Base64Encoder.html)
 和
-[`Base64Decoder`](https://docs.rs/qubit-codec-misc/0.8/qubit_codec_misc/struct.Base64Decoder.html)
+[`Base64Decoder`](https://docs.rs/qubit-codec-misc/0.9/qubit_codec_misc/struct.Base64Decoder.html)
 已按各自配置处理末尾部分组和 padding。
 
 ### `HexCodec` 操作
