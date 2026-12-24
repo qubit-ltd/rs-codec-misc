@@ -27,7 +27,7 @@ base64 = "^0.23"
 percent-encoding = "^2.3"
 thiserror = "^2.0"
 qubit-utils = "^0.4"
-qubit-codec = { version = "^0.18", path = "../rs-codec" }
+qubit-codec = { version = "^0.18" }
 
 [dev-dependencies]
 criterion = { version = "^0.8", default-features = false }
